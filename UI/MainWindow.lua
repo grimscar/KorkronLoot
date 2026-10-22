@@ -1,0 +1,1020 @@
+-- Kor'kron Loot: the main window (Reserves, Loot, History and Settings tabs).
+local _, KL = ...
+
+local UI = KL.UI
+local Main = {}
+UI.Main = Main
+
+local Session, Group, Rolls, Loot, Rules = KL.Session, KL.Group, KL.Rolls, KL.Loot, KL.Rules
+
+local WIDTH, HEIGHT = 840, 520
+local frame
+local tabButtons = {}
+local panels = {}
+
+local function S() return KL.DB:Session() end
+
+local function ClassOf(name)
+    local s = S()
+    local m = Group.Find(name)
+    return (m and m.class) or (s and s.classes[name])
+end
+
+local function Tip(owner, title, text)
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:AddLine(title)
+    if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+    GameTooltip:Show()
+end
+
+-- reserves tab ---------------------------------------------------------------------------
+
+local reserveList
+
+local function ReserveRows()
+    local s = S()
+    local rows, seen = {}, {}
+    if not s then return rows end
+    for name, list in pairs(s.reserves) do
+        rows[#rows + 1] = { name = name, items = list }
+        seen[name] = true
+    end
+    for _, m in ipairs(Group.Members()) do
+        if not seen[m.name] then rows[#rows + 1] = { name = m.name, items = {}, missing = true } end
+    end
+    table.sort(rows, function(a, b)
+        if (a.missing or false) ~= (b.missing or false) then return not a.missing end
+        return a.name < b.name
+    end)
+    return rows
+end
+
+local function CreateReserveRow(list)
+    local row = CreateFrame("Button", nil, list)
+    row:RegisterForClicks("LeftButtonUp")
+    row.name = UI.Text(row)
+    row.name:SetPoint("LEFT", 6, 0)
+    row.name:SetWidth(180)
+    row.cells = {}
+    for i = 1, 2 do
+        local cell = UI.ItemCell(row, 22, function(self, button)
+            local s = S()
+            if button == "RightButton" and Session.IsLootMaster() and self.itemID and s then
+                local items = {}
+                local removed = false
+                for _, id in ipairs(s.reserves[row.data.name] or {}) do
+                    if id == self.itemID and not removed then removed = true else items[#items + 1] = id end
+                end
+                Session.SetReserves(row.data.name, items, true)
+            elseif Session.IsLootMaster() then
+                UI.Picker:Open(row.data.name)
+            end
+        end)
+        cell:SetWidth(220)
+        cell:SetPoint("LEFT", row, "LEFT", 190 + (i - 1) * 228, 0)
+        row.cells[i] = cell
+    end
+    row:SetScript("OnClick", function(self)
+        if Session.IsLootMaster() then UI.Picker:Open(self.data.name) end
+    end)
+    row:SetScript("OnEnter", function(self)
+        if not Session.IsLootMaster() then return end
+        Tip(self, self.data.name, "Click to edit this raider's reserves. Right-click a reserve to remove it.")
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return row
+end
+
+local function UpdateReserveRow(row, data)
+    local s = S()
+    row.data = data
+    local name = KL.ColorName(data.name, ClassOf(data.name))
+    if data.missing then name = "|cff808080" .. data.name .. "|r" end
+    if KL.IsMe(data.name) then name = name .. " |cff40ff40(you)|r" end
+    row.name:SetText(name)
+    local double = #data.items == 2 and data.items[1] == data.items[2]
+    for i, cell in ipairs(row.cells) do
+        local id = data.items[i]
+        if double and i == 2 then
+            cell:SetItem(nil, "|cffffd100both reserves: +" .. (s and s.bonus or 0) .. " on its roll|r")
+        elseif id then
+            local won = s and s.fulfilled[data.name] and s.fulfilled[data.name][id]
+            cell:SetItem(id, won and " |cff40ff40(won)|r" or "")
+        else
+            cell:SetItem(nil, data.missing and (i == 1 and "|cff808080no reserves yet|r" or "") or "|cff808080-|r")
+        end
+    end
+end
+
+local function BuildReserves(panel)
+    local hdr = UI.Text(panel, "GameFontNormalSmall")
+    hdr:SetPoint("TOPLEFT", 6, 0)
+    hdr:SetText("Raider")
+    local h1 = UI.Text(panel, "GameFontNormalSmall")
+    h1:SetPoint("TOPLEFT", 190, 0)
+    h1:SetText("Reserve 1")
+    local h2 = UI.Text(panel, "GameFontNormalSmall")
+    h2:SetPoint("TOPLEFT", 418, 0)
+    h2:SetText("Reserve 2")
+
+    reserveList = UI.CreateList(panel, "KorkronLootReserveList", 24, CreateReserveRow, UpdateReserveRow)
+    reserveList:SetPoint("TOPLEFT", 0, -16)
+    reserveList:SetPoint("BOTTOMRIGHT", 0, 0)
+
+    panel.empty = UI.Text(panel, "GameFontDisable", true)
+    panel.empty:SetPoint("CENTER")
+    panel.empty:SetWidth(420)
+    panel.empty:SetJustifyH("CENTER")
+end
+
+local function RefreshReserves(panel)
+    local rows = ReserveRows()
+    reserveList:SetItems(rows)
+    if not S() then
+        panel.empty:SetText(Group.InGroup() and "No soft reserves are running.\nThe group leader or master looter can start them with \"Start\"."
+            or "Join a party or raid to soft reserve.\nYou can also click \"Start\" on your own to try things out.")
+        panel.empty:Show()
+    else
+        panel.empty:SetShown(#rows == 0)
+        panel.empty:SetText("Nobody has reserved anything yet.")
+    end
+end
+
+-- loot tab ------------------------------------------------------------------------------
+
+local lootList
+
+local function DecisionText(drop)
+    local d = drop.decision
+    if drop.result then
+        local r = drop.result
+        if r.how == "DE" then
+            local why = drop.green and drop.decision.kind == "DE" and "Green BoP: disenchant" or "No rolls: disenchant"
+            local de = r.winner or KL.db.settings.disenchanter
+            return "|cffaaaaaa" .. why .. (de and (" (" .. de .. ")") or "") .. "|r"
+        end
+        local label = drop.green and Rolls.TierName(drop, r.how) or (Loot.HOW_TEXT[r.how] or r.how)
+        return string.format("|cff40ff40%s|r  %s%s", r.winner or "?", label, r.score and (" " .. r.score) or "")
+    end
+    if drop.status == "ROLLING" then
+        local cur = Rolls.ForDrop(drop)
+        if not cur then return "|cffffd100Rolling...|r" end
+        local text = string.format("|cffffd100%sRolling, %ds|r", cur.tag and ("#" .. cur.tag .. " ") or "", Rolls.Remaining(cur))
+        local best = Rules.Ranked(cur.roll)[1]
+        if best then text = text .. "  " .. best.name .. " " .. Rolls.TierName(drop, best.tier) .. " " .. Rules.Describe(best) end
+        return text
+    end
+    if d.kind == "SR" then
+        local names = {}
+        for _, n in ipairs(d.names) do names[#names + 1] = n .. (d.eligible[n] >= 2 and " (x2)" or "") end
+        return "Reserved: " .. table.concat(names, ", ")
+    end
+    if drop.green then return "|cff1eff00Green|r |cffaaaaaa(BoE): Need/Greed roll|r" end
+    return "|cffaaaaaaNot reserved: MS > OS roll|r"
+end
+
+local function CreateLootRow(list)
+    local row = CreateFrame("Frame", nil, list)
+    row.item = UI.ItemCell(row, 24)
+    row.item:SetPoint("LEFT", 2, 0)
+    row.item:SetWidth(230)
+    row.info = UI.Text(row)
+    row.info:SetPoint("LEFT", 240, 0)
+    row.info:SetWidth(220)
+    row.action = UI.Button(row, "", 110, function(self)
+        local drop = row.data
+        if drop.result then
+            Loot.Award(drop)
+        elseif drop.status == "ROLLING" then
+            Rolls.CloseDrop(drop)
+        else
+            Rolls.Start(drop)
+        end
+    end)
+    row.action:SetPoint("LEFT", 466, 0)
+    row.more = UI.Button(row, "...", 34, function(self)
+        local drop = row.data
+        local options = {
+            { header = "Hand out" },
+            { label = "Give to...", value = "GIVE" },
+            { label = "Disenchant", value = "DE" },
+            { header = "Roll" },
+            { label = "Free roll (MS > OS)", value = "FREE" },
+        }
+        if drop.status == "ROLLING" then
+            options[#options + 1] = { label = "Enter a roll...", value = "ENTER" }
+            options[#options + 1] = { label = "Add 10 seconds", value = "EXTEND" }
+            options[#options + 1] = { label = "Cancel roll", value = "CANCEL" }
+        end
+        UI.ShowMenu(self, options, function(opt)
+            if opt.value == "GIVE" then
+                UI.ShowMemberMenu(self, "Give " .. (KL.ItemInfo(drop.itemID) or "item") .. " to", nil, function(name)
+                    Loot.Give(drop, name, "ML")
+                end)
+            elseif opt.value == "DE" then
+                Loot.Disenchant(drop)
+            elseif opt.value == "FREE" then
+                drop.result = nil
+                Rolls.StartFree(drop)
+            elseif opt.value == "ENTER" then
+                -- for rolls the addon can't read (hidden by the game, or typed by raiders without it)
+                UI.ShowMemberMenu(self, "Whose roll?", nil, function(name)
+                    KL:After(0, function() StaticPopup_Show("KORKRON_LOOT_ENTER_ROLL", name, nil, { name = name, drop = drop }) end)
+                end)
+            elseif opt.value == "EXTEND" then
+                Rolls.Extend(10, drop)
+            elseif opt.value == "CANCEL" then
+                Rolls.Cancel(drop)
+            end
+        end, 150)
+    end)
+    row.more:SetPoint("LEFT", row.action, "RIGHT", 4, 0)
+    return row
+end
+
+local function UpdateLootRow(row, drop)
+    row.data = drop
+    row.item:SetItem(drop.itemID, drop.slot and "" or " |cff808080(corpse closed)|r")
+    row.info:SetText(DecisionText(drop))
+    local label
+    if drop.result then
+        label = drop.result.how == "DE" and "Disenchant" or "Give"
+    elseif drop.status == "ROLLING" then
+        label = "Stop roll"
+    else
+        label = drop.decision.kind == "SR" and "SR roll" or (drop.green and "Need/Greed" or "Start roll")
+    end
+    row.action:SetText(label)
+    -- only one blue roll at a time; greens roll side by side
+    local busy = not drop.green and Rolls.current and Rolls.current.drop ~= drop and not drop.result
+    row.action:SetEnabled(not busy)
+    local handling = Loot.open and drop.slot ~= nil
+    row.more:SetEnabled(handling or drop.status == "ROLLING")
+end
+
+local function LootItems()
+    local items = {}
+    for _, d in ipairs(Loot.drops) do items[#items + 1] = d end
+    if not Loot.open then
+        for _, d in ipairs(Loot.Carried()) do items[#items + 1] = d end
+    end
+    return items
+end
+
+local function BuildLoot(panel)
+    lootList = UI.CreateList(panel, "KorkronLootDropList", 28, CreateLootRow, UpdateLootRow)
+    lootList:SetPoint("TOPLEFT", 0, 0)
+    lootList:SetPoint("BOTTOMRIGHT", 0, 64)
+
+    panel.rolls = UI.Text(panel, "GameFontHighlightSmall", true)
+    panel.rolls:SetPoint("BOTTOMLEFT", 4, 28)
+    panel.rolls:SetPoint("RIGHT", -4, 0)
+    panel.rolls:SetHeight(32)
+    panel.rolls:SetJustifyV("TOP")
+
+    panel.deLabel = UI.Text(panel, "GameFontNormalSmall")
+    panel.deLabel:SetPoint("BOTTOMLEFT", 4, 6)
+    panel.deLabel:SetText("Disenchanter:")
+    panel.de = UI.Button(panel, "", 160, function(self)
+        UI.ShowMemberMenu(self, "Disenchanter", KL.db.settings.disenchanter, function(name)
+            KL.db.settings.disenchanter = name
+            Main:Refresh()
+        end)
+    end, "Items nobody rolls on go to this player.")
+    panel.de:SetPoint("LEFT", panel.deLabel, "RIGHT", 6, 0)
+
+    panel.rollAll = UI.Button(panel, "Roll all", 100, function()
+        Rolls.StartAll(LootItems())
+    end, "Roll for every item on this corpse that isn't decided yet, one after another. Greens get a short Need/Greed roll and are handed out automatically.")
+    panel.rollAll:SetPoint("BOTTOMRIGHT", -4, 2)
+
+    -- greens only reach the master looter when the game's threshold is Uncommon
+    panel.warn = UI.Text(panel, "GameFontHighlightSmall", true)
+    panel.warn:SetPoint("BOTTOMLEFT", panel.de, "BOTTOMRIGHT", 12, 4)
+    panel.warn:SetPoint("RIGHT", panel.rollAll, "LEFT", -110, 0)
+    panel.fixThreshold = UI.Button(panel, "Set to Uncommon", 104, function()
+        Group.SetLootThreshold(2)
+        KL:After(1, function() Main:Refresh() end)
+    end, "Lets greens come to the master looter so Kor'kron Loot can roll or disenchant them. Needs the group leader.")
+    panel.fixThreshold:SetPoint("RIGHT", panel.rollAll, "LEFT", -4, 0)
+
+    panel.empty = UI.Text(panel, "GameFontDisable", true)
+    panel.empty:SetPoint("CENTER", 0, 30)
+    panel.empty:SetWidth(460)
+    panel.empty:SetJustifyH("CENTER")
+end
+
+local function RefreshLoot(panel)
+    local items = LootItems()
+    lootList:SetItems(items)
+    panel.de:SetText(KL.db.settings.disenchanter or "|cff808080choose...|r")
+    local handling = Group.IsMasterLooting() and (Group.IAmMasterLooter() or Session.IsLootMaster())
+    panel.rollAll:SetShown(handling and #items > 0)
+    local threshold = Group.LootThreshold()
+    local blocked = handling and KL.db.settings.greens == "ROLL" and threshold and threshold > 2
+    panel.warn:SetShown(blocked and true or false)
+    panel.fixThreshold:SetShown((blocked and Group.IAmLeader()) and true or false)
+    if blocked then panel.warn:SetText("|cffff6060The game's loot threshold skips greens.|r") end
+    if Rolls.Queued() > 0 then panel.rollAll:SetText("Rolling (" .. Rolls.Queued() .. " left)") else panel.rollAll:SetText("Roll all") end
+
+    local cur = Rolls.current
+    if cur then
+        local parts = {}
+        for i, e in ipairs(Rules.Ranked(cur.roll)) do
+            if i > 8 then break end
+            parts[#parts + 1] = string.format("%s %s%s", KL.ColorName(e.name, ClassOf(e.name)), Rules.Describe(e), e.tier ~= "SR" and (" " .. e.tier) or "")
+        end
+        panel.rolls:SetText(string.format("|cffffd100Rolling on|r %s |cffffd100(%ds)|r:  %s", cur.drop.link, Rolls.Remaining(cur),
+            #parts > 0 and table.concat(parts, ", ") or "|cff808080no rolls yet|r"))
+    else
+        panel.rolls:SetText("")
+    end
+
+    if #items > 0 then
+        panel.empty:Hide()
+    else
+        if not Group.IsMasterLooting() then
+            panel.empty:SetText("Master loot is off. Set the loot method to Master Looter to hand out drops here.")
+        elseif not Group.IAmMasterLooter() then
+            panel.empty:SetText("Only the master looter hands out loot. Rolls pop up for you, and winners are posted in group chat.")
+        else
+            panel.empty:SetText("Open a corpse to see its loot here.\nBlue and better use soft reserve rules; greens get Need/Greed (BoE) or go to the disenchanter (BoP).")
+        end
+        panel.empty:Show()
+    end
+end
+
+-- history tab --------------------------------------------------------------------------
+
+local historyList
+
+local function CreateHistoryRow(list)
+    local row = CreateFrame("Frame", nil, list)
+    row.when = UI.Text(row)
+    row.when:SetPoint("LEFT", 6, 0)
+    row.when:SetWidth(60)
+    row.item = UI.ItemCell(row, 22)
+    row.item:SetPoint("LEFT", 70, 0)
+    row.item:SetWidth(260)
+    row.winner = UI.Text(row)
+    row.winner:SetPoint("LEFT", 340, 0)
+    row.winner:SetWidth(170)
+    row.how = UI.Text(row)
+    row.how:SetPoint("LEFT", 516, 0)
+    row.how:SetWidth(140)
+    return row
+end
+
+local function UpdateHistoryRow(row, a)
+    row.when:SetText(date("%H:%M", a.time or 0))
+    row.item:SetItem(a.itemID)
+    row.winner:SetText(a.winner and KL.ColorName(a.winner, ClassOf(a.winner)) or "|cff808080-|r")
+    row.how:SetText((Loot.HOW_TEXT[a.how] or a.how or "") .. (a.score and (" (" .. a.score .. ")") or ""))
+end
+
+local function BuildHistory(panel)
+    panel.caption = UI.Text(panel, "GameFontNormalSmall")
+    panel.caption:SetPoint("TOPLEFT", 6, 0)
+    historyList = UI.CreateList(panel, "KorkronLootHistoryList", 24, CreateHistoryRow, UpdateHistoryRow)
+    historyList:SetPoint("TOPLEFT", 0, -16)
+    historyList:SetPoint("BOTTOMRIGHT", 0, 0)
+end
+
+local function RefreshHistory(panel)
+    local s = S() or KL.db.history[1]
+    local items = {}
+    if s then
+        for i = #s.awards, 1, -1 do items[#items + 1] = s.awards[i] end
+        panel.caption:SetText(string.format("%s%s, %s - %d items handed out", S() and "This run" or "Last run",
+            s.zone and (" (" .. s.zone .. ")") or "", date("%b %d", s.started or 0), #s.awards))
+    else
+        panel.caption:SetText("No runs yet.")
+    end
+    historyList:SetItems(items)
+end
+
+-- settings tab -------------------------------------------------------------------------
+
+local QUALITY = { [2] = "|cff1eff00Uncommon|r and up", [3] = "|cff0070ddRare|r and up", [4] = "|cffa335eeEpic|r and up" }
+
+local function Cycle(values, current)
+    for i, v in ipairs(values) do
+        if v == current then return values[i % #values + 1] end
+    end
+    return values[1]
+end
+
+local function BuildSettings(panel)
+    panel.checks, panel.choices, panel.numbers = {}, {}, {}
+    local LEFT, RIGHT = 10, 440
+    local yLeft, yRight = -4, -4
+
+    local function Header(x, y, text)
+        local fs = UI.Text(panel, "GameFontNormal")
+        fs:SetPoint("TOPLEFT", x, y)
+        fs:SetText(text)
+    end
+
+    -- left column: rules and timers
+    local function Choice(label, render, onClick, tip)
+        local text = UI.Text(panel, "GameFontHighlight")
+        text:SetPoint("TOPLEFT", LEFT, yLeft - 4)
+        text:SetText(label)
+        local btn = UI.Button(panel, "", 180, function() onClick() Main:Refresh() end, tip)
+        btn:SetPoint("TOPLEFT", LEFT + 190, yLeft)
+        btn.render = render
+        table.insert(panel.choices, btn)
+        yLeft = yLeft - 30
+    end
+
+    -- a number you can type, or nudge with - and +
+    local function Number(label, key, min, max, step, unit, tip)
+        local text = UI.Text(panel, "GameFontHighlight")
+        text:SetPoint("TOPLEFT", LEFT, yLeft - 4)
+        text:SetText(label)
+        local function Set(value)
+            value = tonumber(value)
+            if value then KL.db.settings[key] = math.max(min, math.min(max, math.floor(value))) end
+            Main:Refresh()
+        end
+        local minus = UI.Button(panel, "-", 24, function() Set(KL.db.settings[key] - step) end)
+        minus:SetPoint("TOPLEFT", LEFT + 190, yLeft)
+        local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+        box:SetSize(40, 20)
+        box:SetPoint("LEFT", minus, "RIGHT", 8, 0)
+        box:SetAutoFocus(false)
+        box:SetNumeric(true)
+        box:SetMaxLetters(3)
+        box:SetJustifyH("CENTER")
+        box:SetScript("OnEnterPressed", function(self) Set(self:GetText()) self:ClearFocus() end)
+        box:SetScript("OnEditFocusLost", function(self) Set(self:GetText()) end)
+        box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        box:SetScript("OnEnter", function(self) Tip(self, label, tip) end)
+        box:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        local plus = UI.Button(panel, "+", 24, function() Set(KL.db.settings[key] + step) end)
+        plus:SetPoint("LEFT", box, "RIGHT", 4, 0)
+        local suffix = UI.Text(panel, "GameFontHighlightSmall")
+        suffix:SetPoint("LEFT", plus, "RIGHT", 6, 0)
+        suffix:SetText(unit)
+        box.key = key
+        table.insert(panel.numbers, box)
+        yLeft = yLeft - 30
+    end
+
+    -- right column: on/off options
+    local function Check(label, key, tip, after)
+        local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        cb:SetPoint("TOPLEFT", RIGHT, yRight)
+        cb.label = UI.Text(cb, "GameFontHighlight")
+        cb.label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+        cb.label:SetText(label)
+        cb:SetScript("OnClick", function(self)
+            KL.db.settings[key] = self:GetChecked() and true or false
+            if after then after() end
+        end)
+        cb:SetScript("OnEnter", function(self) Tip(self, label, tip) end)
+        cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        cb.key = key
+        table.insert(panel.checks, cb)
+        yRight = yRight - 28
+    end
+
+    Header(LEFT, yLeft, "Loot rules")
+    yLeft = yLeft - 22
+    Choice("Soft reserve rules for", function() return QUALITY[KL.db.settings.threshold] or "?" end, function()
+        KL.db.settings.threshold = Cycle({ 2, 3, 4 }, KL.db.settings.threshold)
+    end, "Items of this quality and up use soft reserves and Main Spec/Off Spec rolls.")
+    Choice("Greens below that", function()
+        return KL.db.settings.greens == "ROLL" and "BoE roll, BoP disenchant" or "Leave to the game"
+    end, function()
+        KL.db.settings.greens = KL.db.settings.greens == "ROLL" and "GAME" or "ROLL"
+    end, "BoE greens get a Need/Greed roll; bind-on-pickup greens go to the disenchanter. Needs the game's loot threshold at Uncommon (set at Start when you lead).")
+    Number("Double reserve bonus", "doubleBonus", 0, 50, 5, "added to the roll",
+        "Added to a soft reserve roll when someone put both reserves on that item. Applies to runs started after the change.")
+
+    yLeft = yLeft - 8
+    Header(LEFT, yLeft, "Roll timers")
+    yLeft = yLeft - 22
+    Number("Soft reserve / MS-OS rolls", "rollTime", 5, 300, 5, "seconds",
+        "How long a roll on a blue or better item stays open. These run one at a time. Changes apply to the next roll.")
+    Number("Need/Greed rolls on greens", "greenRollTime", 5, 600, 15, "seconds",
+        "How long a green's Need/Greed roll stays open. Greens roll side by side, so they can run while the raid keeps killing. Changes apply to the next roll.")
+
+    Header(RIGHT, yRight, "Options")
+    yRight = yRight - 24
+    Check("Start Need/Greed on greens when a corpse opens", "autoGreenRolls", "No click needed: open the corpse, close it, and the greens roll while you keep going.")
+    Check("Hand out greens automatically", "autoGiveGreens", "Greens go to their winner, or to the disenchanter, as soon as that's decided and the corpse is open. Reopen corpses later to hand out what finished rolling.")
+    Check("Post rolls and winners in party/raid chat", "announce", "Turn off to keep announcements in your own chat window.")
+    Check("Start rolls with a raid warning", "raidWarning", "Raids only; needs raid leader or assistant. Parties use party chat.")
+    Check("Show soft reserves on item tooltips", "tooltips")
+    Check("Share the loot ledger with the guild", "shareLedger", "Swap loot history with guildmates so everyone has every run, even ones they missed.")
+    Check("Hide the minimap button", "minimapHidden", nil, function()
+        KL.db.settings.minimap.hide = KL.db.settings.minimapHidden
+        UI.MinimapButton:Update()
+    end)
+
+    local y = math.min(yLeft, yRight) - 14
+    Header(LEFT, y, "Item search")
+    y = y - 20
+    panel.itemsText = UI.Text(panel, "GameFontHighlightSmall", true)
+    panel.itemsText:SetPoint("TOPLEFT", LEFT, y)
+    panel.itemsText:SetWidth(420)
+    panel.itemsButton = UI.Button(panel, "", 150, function()
+        if KL.Items.Scanning() then KL.Items.StopIndex() else KL.Items.BuildIndex() end
+    end, "Looks up every classic item once so the reserve picker can search by name. Takes a few minutes; you can keep playing.")
+    panel.itemsButton:SetPoint("TOPLEFT", RIGHT, y + 4)
+end
+
+local function RefreshSettings(panel)
+    KL.db.settings.minimapHidden = KL.db.settings.minimap.hide
+    for _, cb in ipairs(panel.checks) do cb:SetChecked(KL.db.settings[cb.key] and true or false) end
+    for _, btn in ipairs(panel.choices) do btn:SetText(btn.render()) end
+    for _, box in ipairs(panel.numbers) do
+        if not box:HasFocus() then box:SetText(tostring(KL.db.settings[box.key])) end
+    end
+    local count = KL.Items.Count()
+    if KL.Items.Scanning() then
+        panel.itemsText:SetText(string.format("Building... %d%% (%d items so far)", KL.Items.Progress() * 100, count))
+        panel.itemsButton:SetText("Stop")
+    else
+        panel.itemsText:SetText(string.format("%d items known%s.", count,
+            KL.db.items.scanned and "" or " - items are added as you see them; build the full list to search everything"))
+        panel.itemsButton:SetText(KL.db.items.scanned and "Rebuild item search" or "Build item search")
+    end
+end
+
+-- guild loot tab: the ledger as a tracker -----------------------------------------------------
+
+local PERIODS = {
+    { label = "Last 30 days", days = 30 },
+    { label = "Last 90 days", days = 90 },
+    { label = "All time" },
+}
+local guildState = { period = 1, selected = nil, query = "", mains = false }
+local playerList, entryList
+
+local function PeriodStart()
+    local p = PERIODS[guildState.period]
+    return p.days and (time() - p.days * 86400) or nil
+end
+
+local function HowLabel(how)
+    return Loot.HOW_TEXT[how] or how or ""
+end
+
+local function MatchesQuery(e)
+    local q = guildState.query
+    if q == "" then return true end
+    if string.find(string.lower(e.winner or ""), q, 1, true) then return true end
+    local name = KL.ItemInfo(e.itemID) or KL.db.items.names[e.itemID]
+    return name ~= nil and string.find(string.lower(name), q, 1, true) ~= nil
+end
+
+local function CreatePlayerRow(list)
+    local row = CreateFrame("Button", nil, list)
+    row.name = UI.Text(row)
+    row.name:SetPoint("LEFT", 6, 0)
+    row.name:SetWidth(150)
+    row.count = UI.Text(row)
+    row.count:SetPoint("RIGHT", -6, 0)
+    row.count:SetJustifyH("RIGHT")
+    row.hl = row:CreateTexture(nil, "HIGHLIGHT")
+    row.hl:SetAllPoints()
+    row.hl:SetColorTexture(1, 1, 1, 0.08)
+    row:SetScript("OnClick", function(self)
+        guildState.selected = (not self.data.everyone) and self.data.name or nil
+        Main:Refresh()
+    end)
+    row:SetScript("OnEnter", function(self)
+        local d = self.data
+        if d.everyone then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(d.name)
+        GameTooltip:AddLine(string.format("%d items: %d soft reserve, %d main spec, %d off spec", d.total, d.SR, d.MS, d.OS), 1, 1, 1)
+        if d.DE > 0 then GameTooltip:AddLine(d.DE .. " items disenchanted for the group", 0.7, 0.7, 0.7) end
+        GameTooltip:AddLine("Last item: " .. date("%b %d, %Y", d.last), 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return row
+end
+
+local function UpdatePlayerRow(row, d)
+    row.data = d
+    local selected = (d.everyone and not guildState.selected) or guildState.selected == d.name
+    local name = d.everyone and "|cffffd100Everyone|r" or (d.name .. (KL.IsMe(d.name) and " |cff40ff40(you)|r" or ""))
+    row.name:SetText(selected and ("|cffffffff> |r" .. name) or name)
+    row.count:SetText(d.total .. (d.total == 1 and " item" or " items"))
+end
+
+local function CreateEntryRow(list)
+    local row = CreateFrame("Frame", nil, list)
+    row.when = UI.Text(row)
+    row.when:SetPoint("LEFT", 4, 0)
+    row.when:SetWidth(52)
+    row.item = UI.ItemCell(row, 22)
+    row.item:SetPoint("LEFT", 58, 0)
+    row.item:SetWidth(200)
+    row.winner = UI.Text(row)
+    row.winner:SetPoint("LEFT", 262, 0)
+    row.winner:SetWidth(120)
+    row.how = UI.Text(row)
+    row.how:SetPoint("LEFT", 386, 0)
+    row.how:SetWidth(76)
+    row.zone = UI.Text(row)
+    row.zone:SetPoint("LEFT", 464, 0)
+    row.zone:SetPoint("RIGHT", -4, 0)
+    return row
+end
+
+local function UpdateEntryRow(row, e)
+    row.when:SetText(date("%b %d", e.time or 0))
+    row.item:SetItem(e.itemID)
+    row.winner:SetText(e.winner)
+    row.how:SetText(HowLabel(e.how))
+    row.zone:SetText("|cff9d9d9d" .. (e.zone or "") .. "|r")
+end
+
+local function BuildGuild(panel)
+    panel.period = UI.Button(panel, "", 110, function()
+        guildState.period = guildState.period % #PERIODS + 1
+        Main:Refresh()
+    end)
+    panel.period:SetPoint("TOPLEFT", 0, 0)
+
+    local search = CreateFrame("EditBox", "KorkronLootLedgerSearch", panel, "InputBoxTemplate")
+    search:SetSize(170, 20)
+    search:SetPoint("LEFT", panel.period, "RIGHT", 14, 0)
+    search:SetAutoFocus(false)
+    search.placeholder = UI.Text(search, "GameFontDisableSmall")
+    search.placeholder:SetPoint("LEFT", 2, 0)
+    search.placeholder:SetText("Find a player or item")
+    search:SetScript("OnTextChanged", function(self)
+        guildState.query = string.lower(strtrim(self:GetText() or ""))
+        self.placeholder:SetShown(self:GetText() == "" and not self:HasFocus())
+        Main:Refresh()
+    end)
+    search:SetScript("OnEditFocusGained", function(self) self.placeholder:Hide() end)
+    search:SetScript("OnEditFocusLost", function(self) self.placeholder:SetShown(self:GetText() == "") end)
+    search:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
+    search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+
+    local mains = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    mains:SetSize(24, 24)
+    mains:SetPoint("LEFT", search, "RIGHT", 12, 0)
+    mains.label = UI.Text(mains, "GameFontNormalSmall")
+    mains.label:SetPoint("LEFT", mains, "RIGHT", 2, 0)
+    mains.label:SetText("Count alts as their main")
+    mains:SetScript("OnClick", function(self)
+        guildState.mains = self:GetChecked() and true or false
+        guildState.selected = nil
+        Main:Refresh()
+    end)
+    mains:SetScript("OnEnter", function(self) Tip(self, "Count alts as their main", "Uses the mains set in Kor'kron Roster.") end)
+    mains:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    panel.mains = mains
+
+    panel.sync = UI.Button(panel, "Sync", 70, function()
+        KL.Ledger.SendManifest()
+        KL:Print("Comparing the loot ledger with online guildmates.")
+    end, "Compare your loot ledger with guildmates who are online and swap anything missing. Also happens at login.")
+    panel.sync:SetPoint("TOPRIGHT", 0, 0)
+
+    playerList = UI.CreateList(panel, "KorkronLootLedgerPlayers", 22, CreatePlayerRow, UpdatePlayerRow)
+    playerList:SetPoint("TOPLEFT", 0, -30)
+    playerList:SetPoint("BOTTOMLEFT", 0, 18)
+    playerList:SetWidth(232)
+
+    entryList = UI.CreateList(panel, "KorkronLootLedgerEntries", 24, CreateEntryRow, UpdateEntryRow)
+    entryList:SetPoint("TOPLEFT", 244, -30)
+    entryList:SetPoint("BOTTOMRIGHT", 0, 18)
+
+    panel.caption = UI.Text(panel, "GameFontDisableSmall")
+    panel.caption:SetPoint("BOTTOMLEFT", 4, 2)
+end
+
+local function RefreshGuild(panel)
+    local hasRoster = _G.KorkronRoster ~= nil
+    panel.mains:SetShown(hasRoster)
+    panel.mains.label:SetShown(hasRoster)
+    panel.mains:SetChecked(guildState.mains)
+    panel.period:SetText(PERIODS[guildState.period].label)
+
+    local byMain = hasRoster and guildState.mains
+    local filtered = {}
+    for _, e in ipairs(KL.Ledger.Entries(PeriodStart())) do
+        if MatchesQuery(e) then filtered[#filtered + 1] = e end
+    end
+
+    local rows = { { everyone = true, total = 0 } }
+    for _, p in ipairs(KL.Ledger.Players(filtered, byMain)) do
+        rows[1].total = rows[1].total + p.total
+        rows[#rows + 1] = p
+    end
+    playerList:SetItems(rows)
+
+    local shown = filtered
+    if guildState.selected then
+        shown = {}
+        for _, e in ipairs(filtered) do
+            local who = byMain and KL.Ledger.MainOf(e.winner) or e.winner
+            if who == guildState.selected then shown[#shown + 1] = e end
+        end
+    end
+    entryList:SetItems(shown)
+    panel.caption:SetText(string.format("%d items in the ledger from %d runs%s", #KL.Ledger.Entries(), KL.Ledger.RunCount(),
+        KL.db.settings.shareLedger and ", shared with the guild" or " (sharing is off in Settings)"))
+end
+
+-- trades tab: what can still be traded ----------------------------------------------------------
+
+local tradeList
+
+local function CreateTradeRow(list)
+    local row = CreateFrame("Frame", nil, list)
+    row.left = UI.Text(row)
+    row.left:SetPoint("LEFT", 6, 0)
+    row.left:SetWidth(90)
+    row.item = UI.ItemCell(row, 22)
+    row.item:SetPoint("LEFT", 100, 0)
+    row.item:SetWidth(280)
+    row.holder = UI.Text(row)
+    row.holder:SetPoint("LEFT", 390, 0)
+    row.holder:SetWidth(170)
+    row.note = UI.Text(row)
+    row.note:SetPoint("LEFT", 566, 0)
+    row.note:SetPoint("RIGHT", -4, 0)
+    return row
+end
+
+local function UpdateTradeRow(row, r)
+    if r.expires then
+        local left = r.expires - time()
+        local color = left < 600 and "ff6060" or (left < 1800 and "ffd100" or "40ff40")
+        row.left:SetText("|cff" .. color .. KL.Trades.FormatLeft(r.expires) .. "|r")
+        row.note:SetText("|cff9d9d9dtrade window|r")
+    else
+        row.left:SetText("|cff9d9d9dBoE|r")
+        row.note:SetText("|cff9d9d9duntil equipped|r")
+    end
+    row.item:SetItem(r.itemID)
+    local holder = KL.ColorName(r.holder, ClassOf(r.holder))
+    if KL.IsMe(r.holder) then holder = holder .. " |cff40ff40(you)|r" end
+    row.holder:SetText(holder)
+end
+
+local function BuildTrades(panel)
+    panel.caption = UI.Text(panel, "GameFontHighlightSmall", true)
+    panel.caption:SetPoint("TOPLEFT", 6, 0)
+    panel.caption:SetPoint("RIGHT", -6, 0)
+    panel.caption:SetText("Items that can still change hands. Trade timers come from each raider's own addon, so raiders without Kor'kron Loot aren't listed. "
+        .. "A looted item with a trade window can only go to someone who was there when it dropped.")
+    tradeList = UI.CreateList(panel, "KorkronLootTradeList", 24, CreateTradeRow, UpdateTradeRow)
+    tradeList:SetPoint("TOPLEFT", 0, -34)
+    tradeList:SetPoint("BOTTOMRIGHT", 0, 18)
+    panel.empty = UI.Text(panel, "GameFontDisable", true)
+    panel.empty:SetPoint("CENTER")
+    panel.empty:SetWidth(460)
+    panel.empty:SetJustifyH("CENTER")
+    panel.empty:SetText("Nothing tradeable right now.\nItems with a trade timer, and BoE items handed out this run, show up here.")
+    panel.status = UI.Text(panel, "GameFontDisableSmall")
+    panel.status:SetPoint("BOTTOMLEFT", 4, 2)
+end
+
+local function RefreshTrades(panel)
+    local rows = KL.Trades.Rows()
+    tradeList:SetItems(rows)
+    panel.empty:SetShown(#rows == 0)
+    panel.status:SetText(string.format("You have %d item(s) with a trade timer.", #KL.Trades.mine))
+end
+
+-- loot table menu (loot master) -----------------------------------------------------------------
+
+function Main:ShowLootTableMenu(anchor)
+    KL.LootTables.Load(function(hasAtlas)
+        local options = { { header = "Loot table for this run" } }
+        local here = hasAtlas and KL.LootTables.Detect()
+        if here then options[#options + 1] = { label = "Here: " .. here.name, value = { key = here.key } } end
+        local zone = GetRealZoneText and GetRealZoneText()
+        if KL.LootTables.Seen(zone) then options[#options + 1] = { label = "Drops seen in " .. zone, value = { seen = zone } } end
+        local groups, order = {}, {}
+        for _, entry in ipairs(KL.LootTables.List()) do
+            if not groups[entry.group] then
+                groups[entry.group] = {}
+                order[#order + 1] = entry.group
+            end
+            table.insert(groups[entry.group], entry)
+        end
+        table.sort(order)
+        for _, g in ipairs(order) do options[#options + 1] = { label = g .. "  >", value = { group = g } } end
+        options[#options + 1] = { label = "None (search only)", value = { none = true } }
+        if not hasAtlas then
+            options[#options + 1] = { header = "|cff808080Install AtlasLoot for every instance's loot|r" }
+        end
+        UI.ShowMenu(anchor, options, function(opt)
+            local v = opt.value
+            if v.group then
+                local sub = { { header = v.group } }
+                for _, entry in ipairs(groups[v.group]) do sub[#sub + 1] = { label = entry.name, value = entry.key } end
+                KL:After(0, function()
+                    UI.ShowMenu(anchor, sub, function(o) Session.SetLootTable(KL.LootTables.Get(o.value)) end, 220)
+                end)
+            elseif v.key then
+                Session.SetLootTable(KL.LootTables.Get(v.key))
+            elseif v.seen then
+                Session.SetLootTable(KL.LootTables.Seen(v.seen))
+            elseif v.none then
+                Session.SetLootTable(nil)
+            end
+        end, 220)
+    end)
+end
+
+-- frame ------------------------------------------------------------------------------------
+
+local TABS = {
+    { id = "RESERVES", label = "Reserves", build = BuildReserves, refresh = RefreshReserves },
+    { id = "LOOT", label = "Loot", build = BuildLoot, refresh = RefreshLoot },
+    { id = "HISTORY", label = "This Run", build = BuildHistory, refresh = RefreshHistory },
+    { id = "TRADES", label = "Trades", build = BuildTrades, refresh = RefreshTrades },
+    { id = "GUILD", label = "Guild Loot", build = BuildGuild, refresh = RefreshGuild },
+    { id = "SETTINGS", label = "Settings", build = BuildSettings, refresh = RefreshSettings },
+}
+
+local function CurrentTab()
+    for _, t in ipairs(TABS) do
+        if t.id == KL.db.settings.tab then return t end
+    end
+    return TABS[1]
+end
+
+local function StatusText()
+    local s = S()
+    if not s then
+        return Group.InGroup() and "|cff808080No soft reserves running.|r" or "|cff808080Not in a group.|r"
+    end
+    local count = 0
+    for _ in pairs(s.reserves) do count = count + 1 end
+    return string.format("%s  |  Loot master: %s  |  %d raiders reserved  |  %s",
+        s.instance or s.zone or "Group", KL.ColorName(s.ml, ClassOf(s.ml)), count,
+        s.locked and "|cffff6060Reserves locked|r" or "|cff40ff40Reserves open|r")
+end
+
+function Main:Refresh()
+    if not frame or not frame:IsShown() then return end
+    local tab = CurrentTab()
+    for _, btn in ipairs(tabButtons) do
+        if btn.tabId == tab.id then btn:Disable() else btn:Enable() end
+    end
+    for id, panel in pairs(panels) do panel:SetShown(id == tab.id) end
+    frame.status:SetText(StatusText())
+
+    local s = S()
+    local ml = Session.IsLootMaster()
+    local canStart = not s and (not Group.InGroup() or Group.IsManager(KL.PlayerName()))
+    frame.start:SetShown(canStart)
+    frame.lock:SetShown(ml)
+    frame.lootTable:SetShown(ml)
+    frame.lock:SetText(s and s.locked and "Unlock" or "Lock")
+    frame.finish:SetShown(ml)
+    frame.mine:SetShown(s ~= nil)
+    frame.post:SetShown(ml and tab.id == "RESERVES")
+    frame.missing:SetShown(ml and tab.id == "RESERVES")
+
+    tab.refresh(panels[tab.id])
+end
+
+local function RequestRefresh()
+    if frame and frame:IsShown() then
+        KL:Throttle("mainRefresh", 0.2, function() Main:Refresh() end)
+    end
+end
+
+function Main:SelectTab(id)
+    KL.db.settings.tab = id
+    self:Refresh()
+end
+
+local function Build()
+    frame = UI.CreateWindow("KorkronLootMainFrame", WIDTH, HEIGHT, KL.TITLE)
+
+    local prev
+    for _, tab in ipairs(TABS) do
+        local btn = UI.Button(frame, tab.label, 84, function() Main:SelectTab(tab.id) end)
+        if prev then
+            btn:SetPoint("LEFT", prev, "RIGHT", 4, 0)
+        else
+            btn:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -30)
+        end
+        btn.tabId = tab.id
+        tabButtons[#tabButtons + 1] = btn
+        prev = btn
+    end
+
+    frame.start = UI.Button(frame, "Start", 100, function() Session.Start() end,
+        "Open soft reserves for this dungeon or raid. Everyone in your group with Kor'kron Loot gets the reserve picker; the rest are told to whisper you !sr [item]. You become the loot master.")
+    frame.start:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -30)
+    frame.finish = UI.Button(frame, "End", 80, function() StaticPopup_Show("KORKRON_LOOT_END") end,
+        "Close soft reserves. The awards stay in History.")
+    frame.finish:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -30)
+    frame.lock = UI.Button(frame, "Lock", 80, function() Session.SetLocked(not Session.Locked()) end,
+        "Locked reserves can't be changed by raiders. You can still edit them.")
+    frame.lock:SetPoint("RIGHT", frame.finish, "LEFT", -4, 0)
+    frame.lootTable = UI.Button(frame, "Loot table", 90, function(self) Main:ShowLootTableMenu(self) end,
+        "Choose which dungeon or raid's loot raiders browse in their reserve picker. Picked automatically at Start when you're inside an instance.")
+    frame.lootTable:SetPoint("RIGHT", frame.lock, "LEFT", -4, 0)
+
+    frame.status = UI.Text(frame, "GameFontHighlightSmall")
+    frame.status:SetPoint("TOPLEFT", 16, -60)
+    frame.status:SetPoint("RIGHT", -16, 0)
+
+    for _, tab in ipairs(TABS) do
+        local panel = CreateFrame("Frame", nil, frame)
+        panel:SetPoint("TOPLEFT", 14, -80)
+        panel:SetPoint("BOTTOMRIGHT", -12, 36)
+        tab.build(panel)
+        panel:Hide()
+        panels[tab.id] = panel
+    end
+
+    frame.mine = UI.Button(frame, "My reserves", 110, function() UI.Picker:Open() end, "Pick your soft reserves for this run.")
+    frame.mine:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 8)
+    frame.post = UI.Button(frame, "Post list", 90, function() Session.PostList() end, "Post every soft reserve to party/raid chat.")
+    frame.post:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 8)
+    frame.missing = UI.Button(frame, "Who's missing", 110, function() Session.PostMissing() end, "Post who hasn't reserved yet to party/raid chat.")
+    frame.missing:SetPoint("LEFT", frame.post, "RIGHT", 4, 0)
+
+    local version = UI.Text(frame, "GameFontDisableSmall")
+    version:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -7)
+    version:SetText("v" .. KL.version)
+
+    frame:SetScript("OnShow", function() Main:Refresh() end)
+    -- the roll countdown
+    local elapsed = 0
+    frame:SetScript("OnUpdate", function(_, e)
+        elapsed = elapsed + e
+        if elapsed < 1 then return end
+        elapsed = 0
+        if (Rolls.current and CurrentTab().id == "LOOT") or CurrentTab().id == "TRADES" then Main:Refresh() end
+    end)
+
+    -- "57" = Main Spec/Need 57, "57 os" or "57 greed" = Off Spec/Greed 57
+    local function EnterRoll(popup, data)
+        local box = popup.editBox or popup.EditBox or (popup.GetEditBox and popup:GetEditBox())
+        local text = string.lower(box and box:GetText() or "")
+        local value = tonumber(string.match(text, "%d+"))
+        local tier = (string.find(text, "os", 1, true) or string.find(text, "greed", 1, true)) and "OS" or "MS"
+        if value then Rolls.Enter(data.name, value, tier, data.drop) end
+    end
+    StaticPopupDialogs["KORKRON_LOOT_ENTER_ROLL"] = {
+        text = "Roll for %s:\n(type the number; add \"os\" or \"greed\" for Off Spec/Greed, e.g. 57 os)",
+        button1 = OKAY or "OK", button2 = CANCEL or "Cancel",
+        hasEditBox = true,
+        OnAccept = function(self, name) KL.Safe(EnterRoll, self, name) end,
+        EditBoxOnEnterPressed = function(box, name)
+            local popup = box:GetParent()
+            KL.Safe(EnterRoll, popup, name)
+            popup:Hide()
+        end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+
+    StaticPopupDialogs["KORKRON_LOOT_END"] = {
+        text = "End soft reserves for this run?\nEveryone's pickers close and the awards move to History.",
+        button1 = YES, button2 = NO,
+        OnAccept = function() Session.End() end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+end
+
+function Main:Show(tabId)
+    if not frame then Build() end
+    if tabId then KL.db.settings.tab = tabId end
+    if frame:IsShown() then self:Refresh() else frame:Show() end
+end
+
+function Main:Toggle(tabId)
+    if frame and frame:IsShown() and not tabId then
+        frame:Hide()
+    else
+        self:Show(tabId)
+    end
+end
+
+function Main:IsShown()
+    return frame and frame:IsShown()
+end
+
+KL:On("SESSION_UPDATED", RequestRefresh)
+KL:On("ROLL_UPDATED", RequestRefresh)
+KL:On("ITEMS_UPDATED", RequestRefresh)
+KL:On("LEDGER_UPDATED", RequestRefresh)
+KL:On("TRADES_UPDATED", RequestRefresh)
+KL:On("LOOT_UPDATED", function()
+    -- the master looter sees the loot tab when a corpse with something to hand out opens
+    if Loot.open and #Loot.drops > 0 then
+        Main:Show("LOOT")
+    end
+    RequestRefresh()
+end)
