@@ -14,10 +14,27 @@ local panels = {}
 
 local function S() return KL.DB:Session() end
 
+-- the group, read once per refresh (Main:Refresh starts over): every row's class colour, and the
+-- buttons, would otherwise read the whole raid roster again
+local roster
+
+local function Roster()
+    roster = roster or Group.Members()
+    return roster
+end
+
 local function ClassOf(name)
     local s = S()
-    local m = Group.Find(name)
+    local m = Group.Find(name, Roster())
     return (m and m.class) or (s and s.classes[name])
+end
+
+-- redraw soon, at most every 0.2 s: events and typing come in bursts (a raid's reserves arriving
+-- one by one, a search being typed)
+local function RequestRefresh()
+    if frame and frame:IsShown() then
+        KL:Throttle("mainRefresh", 0.2, function() Main:Refresh() end)
+    end
 end
 
 local function Tip(owner, title, text)
@@ -39,7 +56,7 @@ local function ReserveRows()
         rows[#rows + 1] = { name = name, items = list }
         seen[name] = true
     end
-    for _, m in ipairs(Group.Members()) do
+    for _, m in ipairs(Roster()) do
         if not seen[m.name] then rows[#rows + 1] = { name = m.name, items = {}, missing = true } end
     end
     table.sort(rows, function(a, b)
@@ -308,7 +325,7 @@ local function RefreshLoot(panel)
     local items = LootItems()
     lootList:SetItems(items)
     panel.de:SetText(KL.db.settings.disenchanter or "|cff808080choose...|r")
-    local handling = Group.IsMasterLooting() and (Group.IAmMasterLooter() or Session.IsLootMaster())
+    local handling = Group.IsMasterLooting() and (Group.IAmMasterLooter(Roster()) or Session.IsLootMaster())
     panel.rollAll:SetShown(handling and #items > 0)
     local threshold = Group.LootThreshold()
     local blocked = handling and KL.db.settings.greens == "ROLL" and threshold and threshold > 2
@@ -335,7 +352,7 @@ local function RefreshLoot(panel)
     else
         if not Group.IsMasterLooting() then
             panel.empty:SetText("Master loot is off. Set the loot method to Master Looter to hand out drops here.")
-        elseif not Group.IAmMasterLooter() then
+        elseif not Group.IAmMasterLooter(Roster()) then
             panel.empty:SetText("Only the master looter hands out loot. Rolls pop up for you, and winners are posted in group chat.")
         else
             panel.empty:SetText("Open a corpse to see its loot here.\nBlue and better use soft reserve rules; greens get Need/Greed (BoE) or go to the disenchanter (BoP).")
@@ -563,12 +580,21 @@ local function HowLabel(how)
     return Loot.HOW_TEXT[how] or how or ""
 end
 
-local function MatchesQuery(e)
+-- names: the lower-case item names looked up so far in this refresh (the same items come up
+-- again and again in a big ledger; false = no name known)
+local function MatchesQuery(e, names)
     local q = guildState.query
     if q == "" then return true end
     if string.find(string.lower(e.winner or ""), q, 1, true) then return true end
-    local name = KL.ItemInfo(e.itemID) or KL.db.items.names[e.itemID]
-    return name ~= nil and string.find(string.lower(name), q, 1, true) ~= nil
+    local id = e.itemID
+    if not id then return false end
+    local name = names[id]
+    if name == nil then
+        name = KL.ItemInfo(id) or KL.db.items.names[id]
+        name = name and string.lower(name) or false
+        names[id] = name
+    end
+    return name ~= false and string.find(name, q, 1, true) ~= nil
 end
 
 local function CreatePlayerRow(list)
@@ -653,7 +679,8 @@ local function BuildGuild(panel)
     search:SetScript("OnTextChanged", function(self)
         guildState.query = string.lower(strtrim(self:GetText() or ""))
         self.placeholder:SetShown(self:GetText() == "" and not self:HasFocus())
-        Main:Refresh()
+        -- not on every key: each redraw searches the whole ledger
+        RequestRefresh()
     end)
     search:SetScript("OnEditFocusGained", function(self) self.placeholder:Hide() end)
     search:SetScript("OnEditFocusLost", function(self) self.placeholder:SetShown(self:GetText() == "") end)
@@ -702,13 +729,15 @@ local function RefreshGuild(panel)
     panel.period:SetText(PERIODS[guildState.period].label)
 
     local byMain = hasRoster and guildState.mains
-    local filtered = {}
+    -- each player's main, looked up once for the whole refresh
+    local mains = byMain and {} or nil
+    local filtered, names = {}, {}
     for _, e in ipairs(KL.Ledger.Entries(PeriodStart())) do
-        if MatchesQuery(e) then filtered[#filtered + 1] = e end
+        if MatchesQuery(e, names) then filtered[#filtered + 1] = e end
     end
 
     local rows = { { everyone = true, total = 0 } }
-    for _, p in ipairs(KL.Ledger.Players(filtered, byMain)) do
+    for _, p in ipairs(KL.Ledger.Players(filtered, byMain, mains)) do
         rows[1].total = rows[1].total + p.total
         rows[#rows + 1] = p
     end
@@ -718,12 +747,12 @@ local function RefreshGuild(panel)
     if guildState.selected then
         shown = {}
         for _, e in ipairs(filtered) do
-            local who = byMain and KL.Ledger.MainOf(e.winner) or e.winner
+            local who = byMain and KL.Ledger.MainOf(e.winner, mains) or e.winner
             if who == guildState.selected then shown[#shown + 1] = e end
         end
     end
     entryList:SetItems(shown)
-    panel.caption:SetText(string.format("%d items in the ledger from %d runs%s", #KL.Ledger.Entries(), KL.Ledger.RunCount(),
+    panel.caption:SetText(string.format("%d items in the ledger from %d runs%s", KL.Ledger.Count(), KL.Ledger.RunCount(),
         KL.db.settings.shareLedger and ", shared with the guild" or " (sharing is off in Settings)"))
 end
 
@@ -863,6 +892,7 @@ end
 
 function Main:Refresh()
     if not frame or not frame:IsShown() then return end
+    roster = nil -- read the group afresh for this redraw
     local tab = CurrentTab()
     for _, btn in ipairs(tabButtons) do
         if btn.tabId == tab.id then btn:Disable() else btn:Enable() end
@@ -872,7 +902,7 @@ function Main:Refresh()
 
     local s = S()
     local ml = Session.IsLootMaster()
-    local canStart = not s and (not Group.InGroup() or Group.IsManager(KL.PlayerName()))
+    local canStart = not s and (not Group.InGroup() or Group.IsManager(KL.PlayerName(), Roster()))
     frame.start:SetShown(canStart)
     frame.lock:SetShown(ml)
     frame.lootTable:SetShown(ml)
@@ -883,12 +913,6 @@ function Main:Refresh()
     frame.missing:SetShown(ml and tab.id == "RESERVES")
 
     tab.refresh(panels[tab.id])
-end
-
-local function RequestRefresh()
-    if frame and frame:IsShown() then
-        KL:Throttle("mainRefresh", 0.2, function() Main:Refresh() end)
-    end
 end
 
 function Main:SelectTab(id)

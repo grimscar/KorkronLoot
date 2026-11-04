@@ -338,12 +338,14 @@ local function AddRoll(cur, name, tier, value, how)
     return ok
 end
 
+local TIERS = { "MS", "OS" }
+
 function Rolls.HandleRoll(roller, value, low, high)
     local member = Group.Find(roller)
     if not member then return end
     -- a green's own range says which item it's for
     for _, cur in pairs(Rolls.greens) do
-        for _, tier in ipairs({ "MS", "OS" }) do
+        for _, tier in ipairs(TIERS) do
             local rangeLow, rangeHigh = Rolls.GreenRange(cur.tag, tier)
             if low == rangeLow and high == rangeHigh then
                 if Rules.AcceptTier(cur.roll, member.name, value - rangeLow + 1, tier) then KL:Fire("ROLL_UPDATED") end

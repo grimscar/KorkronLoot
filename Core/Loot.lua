@@ -13,10 +13,6 @@ Loot.drops = {}   -- the open corpse: { slot, link, itemID, quality, decision, s
 Loot.open = false
 local carried = {} -- decided but not handed out yet, kept across closing and reopening the corpse
 
-local function Present(name)
-    return Group.Find(name) ~= nil
-end
-
 -- the game may hide any of these from addons inside instances; treat hidden as unknown
 local function Number(value)
     if type(value) == "number" and KL.Readable(value) then return value end
@@ -53,9 +49,13 @@ function Loot.Scan()
     local zone = KL.Text(GetRealZoneText and GetRealZoneText())
     local inInstance = KL.Safe(function() return IsInInstance and IsInInstance() and true or false end)
     local boss = KL.Drops.CurrentBoss()
+    -- the raid roster once for the whole corpse (each reserve check would read it again)
+    local members = Group.Members()
+    local function Present(name) return Group.Find(name, members) ~= nil end
     local masterLoot = Group.IsMasterLooting()
+    local ml = masterLoot and Group.MasterLooter(members)
     local handling = masterLoot
-        and (Group.IAmMasterLooter() or (Group.MasterLooter() == nil and Session.IsLootMaster()))
+        and ((ml ~= nil and KL.IsMe(ml)) or (ml == nil and Session.IsLootMaster()))
     local count, hidden = Number(GetNumLootItems and GetNumLootItems()) or 0, 0
 
     for slot = 1, count do
@@ -151,10 +151,11 @@ function Loot.Give(drop, name, how, score)
         return false
     end
     -- the slot may have moved if something else was looted
-    if GetLootSlotLink(drop.slot) ~= drop.link then
+    -- (read like Scan does: a hidden link or count must not throw here)
+    if not drop.slot or KL.Text(GetLootSlotLink(drop.slot)) ~= drop.link then
         drop.slot = nil
-        for slot = 1, GetNumLootItems() do
-            if GetLootSlotLink(slot) == drop.link then drop.slot = slot break end
+        for slot = 1, Number(GetNumLootItems()) or 0 do
+            if KL.Text(GetLootSlotLink(slot)) == drop.link then drop.slot = slot break end
         end
         if not drop.slot then
             KL:Print("%s is no longer in the loot window.", drop.link)

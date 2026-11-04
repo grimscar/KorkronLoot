@@ -19,6 +19,9 @@ local Comm = KL.Comm
 Drops.OTHER = "Other"
 Drops.MIN_QUALITY = 2 -- uncommon: dungeon greens are worth knowing about too
 
+-- goes up whenever a drop note is added, so the sync summary is only rebuilt then
+Drops.version = 0
+
 local function Clean(s)
     return (string.gsub(KL.StripCodes(s), "[%^;,~]", ""))
 end
@@ -38,6 +41,7 @@ function Drops.Record(zone, boss, itemID)
     z[boss] = b
     if b[itemID] then return false end
     b[itemID] = true
+    Drops.version = Drops.version + 1
     KL:Throttle("dropsUpdated", 1, function() KL:Fire("DROPS_UPDATED") end)
     return true
 end
@@ -76,9 +80,16 @@ end
 
 -- syncing ------------------------------------------------------------------------------------
 
+-- { [zone] = { count, hash } }, remembered until a drop note is added (every guildmate's
+-- manifest is compared against it)
+local summaryCache = {}
+
 local function Summary()
+    local book = Book()
+    local c = summaryCache
+    if c.book == book and c.version == Drops.version then return c.summary end
     local summary = {}
-    for zone, bosses in pairs(Book()) do
+    for zone, bosses in pairs(book) do
         local keys = {}
         for boss, items in pairs(bosses) do
             for id in pairs(items) do keys[#keys + 1] = boss .. ":" .. id end
@@ -86,6 +97,7 @@ local function Summary()
         table.sort(keys)
         summary[zone] = { count = #keys, hash = KL.Ledger.Hash(table.concat(keys, ",")) }
     end
+    c.book, c.version, c.summary = book, Drops.version, summary
     return summary
 end
 

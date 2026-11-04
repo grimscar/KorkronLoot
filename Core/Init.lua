@@ -48,7 +48,7 @@ end
 
 -- WoW hides addon errors by default, so a failure would silently stop a feature. Everything
 -- event-, timer-, message- and click-driven runs through Safe: errors are kept for /kl errors
--- and announced once in chat.
+-- and announced once in chat (again after /kl errors clear).
 KL.errors = {}
 
 local function RecordError(err)
@@ -59,9 +59,10 @@ local function RecordError(err)
             return
         end
     end
+    local first = #KL.errors == 0
     table.insert(KL.errors, { message = err, count = 1, time = time() })
     if #KL.errors > 20 then table.remove(KL.errors, 1) end
-    if DEFAULT_CHAT_FRAME then
+    if first and DEFAULT_CHAT_FRAME then
         -- /kl errors is an officer tool; everyone else is pointed to an officer
         local ok, officer = pcall(function() return KL.IsOfficer and KL.IsOfficer() end)
         officer = ok and officer
@@ -71,12 +72,22 @@ local function RecordError(err)
     end
 end
 
+-- the error text plus where it happened (for /kl errors)
+local function Traceback(e)
+    local stack = debugstack and debugstack(2, 4, 0)
+    return tostring(e) .. (stack and ("\n" .. stack) or "")
+end
+
 function KL.Safe(fn, ...)
-    local n, args = select("#", ...), { ... }
-    local ok, result = xpcall(function() return fn(unpack(args, 1, n)) end, function(e)
-        local stack = debugstack and debugstack(2, 4, 0)
-        return tostring(e) .. (stack and ("\n" .. stack) or "")
-    end)
+    local n = select("#", ...)
+    local ok, result
+    if n == 0 then
+        -- timers and most events: no arguments to carry, so no extra table or function
+        ok, result = xpcall(fn, Traceback)
+    else
+        local args = { ... }
+        ok, result = xpcall(function() return fn(unpack(args, 1, n)) end, Traceback)
+    end
     if not ok then
         RecordError(result)
         return nil
@@ -116,11 +127,13 @@ function KL:On(message, fn)
     table.insert(callbacks[message], fn)
 end
 
+-- each listener runs on its own: a broken window refresh can't stop the others, or the code that
+-- fired the message
 function KL:Fire(message, ...)
     local list = callbacks[message]
     if not list then return end
     for i = 1, #list do
-        list[i](...)
+        KL.Safe(list[i], ...)
     end
 end
 
@@ -173,23 +186,26 @@ end
 -- only returns "First". Every record is keyed by NameKey(): realm removed, separator
 -- normalised to a single space. Same rules as Kor'kron Roster.
 
+-- "-Realm", worked out once the game knows the realm (NameKey runs for every message and name)
+local realmSuffix
+
 local function RealmSuffix()
+    if realmSuffix then return realmSuffix end
     local realm = GetNormalizedRealmName and GetNormalizedRealmName()
     if not realm or realm == "" then
         realm = string.gsub(GetRealmName() or "", "[%s%-']", "")
     end
-    return realm
+    if realm == "" then return nil end
+    realmSuffix = "-" .. realm
+    return realmSuffix
 end
 
 function KL.NameKey(name)
     if not KL.Text(name) then return nil end
     name = strtrim(name)
-    local realm = RealmSuffix()
-    if realm ~= "" then
-        local suffix = "-" .. realm
-        if #name > #suffix and string.sub(name, -#suffix) == suffix then
-            name = string.sub(name, 1, -#suffix - 1)
-        end
+    local suffix = RealmSuffix()
+    if suffix and #name > #suffix and string.sub(name, -#suffix) == suffix then
+        name = string.sub(name, 1, -#suffix - 1)
     end
     name = string.gsub(name, "[%s%-]+", " ")
     return name ~= "" and name or nil
@@ -304,10 +320,11 @@ function KL.ItemText(itemID)
     return "[" .. (name or ("item " .. tostring(itemID))) .. "]"
 end
 
--- text without colour codes and inline icons ("|cff..", "|r", "|T...|t")
+-- text without colour codes and inline icons ("|cff..", Forever's "|cnIQ4:", "|r", "|T...|t")
 function KL.StripCodes(s)
     s = string.gsub(tostring(s or ""), "|T.-|t", "")
     s = string.gsub(s, "|c%x%x%x%x%x%x%x%x", "")
+    s = string.gsub(s, "|cn[^:|]*:", "")
     s = string.gsub(s, "|r", "")
     return strtrim(s)
 end

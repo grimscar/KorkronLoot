@@ -14,6 +14,7 @@ local frame, results
 local target      -- whose reserves (nil = mine)
 local picks = {}  -- item IDs being edited
 local query = ""
+local reservedBy = {} -- [itemID] = { "Name", "Name (x2)" }, worked out once per refresh, not per row
 
 local function S() return KL.DB:Session() end
 
@@ -31,6 +32,10 @@ local function Add(itemID)
     Picker:Refresh()
 end
 
+local function ItemName(id)
+    return KL.ItemInfo(id) or KL.db.items.names[id]
+end
+
 local function ZoneItems()
     local zones = {}
     local current = GetRealZoneText and GetRealZoneText()
@@ -40,20 +45,20 @@ local function ZoneItems()
     for _, zone in ipairs(zones) do
         local seen = KL.db.zoneLoot[zone]
         if seen and next(seen) then
-            local ids = {}
-            for id in pairs(seen) do ids[#ids + 1] = id end
+            -- each name looked up once, not twice per comparison while sorting
+            local ids, names = {}, {}
+            for id in pairs(seen) do
+                ids[#ids + 1] = id
+                names[id] = ItemName(id) or ""
+            end
             table.sort(ids, function(a, b)
-                local na, nb = KL.ItemInfo(a) or KL.db.items.names[a] or "", KL.ItemInfo(b) or KL.db.items.names[b] or ""
-                return na < nb
+                if names[a] ~= names[b] then return names[a] < names[b] end
+                return a < b
             end)
             return ids, zone
         end
     end
     return {}, current
-end
-
-local function ItemName(id)
-    return KL.ItemInfo(id) or KL.db.items.names[id]
 end
 
 -- the run's loot table: boss headers followed by their items; with a query, only matches
@@ -76,7 +81,8 @@ local function TableRows(s, q)
     return rows
 end
 
-local function ResultItems()
+-- byItem: Session.ByItem(), already worked out by the caller
+local function ResultItems(byItem)
     local s = S()
     local hasTable = s and s.lootTable and #s.lootTable > 0
     if query ~= "" then
@@ -102,7 +108,7 @@ local function ResultItems()
     if #ids > 0 then return ids, "Seen dropping in " .. zone end
     -- what other raiders picked
     local popular = {}
-    for _, e in ipairs(Session.ByItem()) do popular[#popular + 1] = e.itemID end
+    for _, e in ipairs(byItem) do popular[#popular + 1] = e.itemID end
     if #popular > 0 then return popular, "Reserved by others this run" end
     return {}, "Search above, or shift-click an item from your bags, chat or AtlasLoot."
 end
@@ -123,11 +129,8 @@ local function UpdateResultRow(row, entry)
         return
     end
     row.header:Hide()
-    local names = {}
-    for _, e in ipairs(Session.ByItem()) do
-        if e.itemID == entry then names = e.names break end
-    end
-    row:SetItem(entry, #names > 0 and ("  |cff808080" .. table.concat(names, ", ") .. "|r") or "")
+    local names = reservedBy[entry]
+    row:SetItem(entry, names and ("  |cff808080" .. table.concat(names, ", ") .. "|r") or "")
 end
 
 local function Build()
@@ -237,7 +240,10 @@ function Picker:Refresh()
         frame.hint:SetText(string.format("Pick %d items. Picking the same item twice gives +%d on its roll. Right-click a reserve to clear it.", s.max, s.bonus))
     end
     frame.save:SetEnabled(s ~= nil and not locked)
-    local ids, caption = ResultItems()
+    local byItem = Session.ByItem()
+    wipe(reservedBy)
+    for _, e in ipairs(byItem) do reservedBy[e.itemID] = e.names end
+    local ids, caption = ResultItems(byItem)
     frame.caption:SetText(caption)
     results:SetItems(ids)
 end
@@ -280,5 +286,13 @@ function Picker:Hide()
     if frame then frame:Hide() end
 end
 
-KL:On("SESSION_UPDATED", function() Picker:Refresh() end)
-KL:On("ITEMS_UPDATED", function() Picker:Refresh() end)
+-- game and group events come in bursts (a raid's reserves arriving one by one, item names
+-- loading): redraw at most every 0.2 s. Clicks and typing still redraw straight away.
+local function RequestRefresh()
+    if frame and frame:IsShown() then
+        KL:Throttle("pickerRefresh", 0.2, function() Picker:Refresh() end)
+    end
+end
+
+KL:On("SESSION_UPDATED", RequestRefresh)
+KL:On("ITEMS_UPDATED", RequestRefresh)

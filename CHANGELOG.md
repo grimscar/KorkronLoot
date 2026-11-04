@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.2
+
+- **Fixed: long chat posts in big raids.** WoW cuts off chat messages over 255 characters, so "Still need soft reserves from: ..." and "Soft reserves:" lists in a full raid could lose names. Long posts and whispers are now split over several lines, never in the middle of an item link.
+- **Fixed: the Guild Loot ledger could keep re-syncing.** A run that started late on the last evening of a month could be filed under different months by guildmates in different time zones, so their ledgers never agreed and kept asking each other for it. Runs are now filed by UTC month, the same for everyone.
+- **Smoother in big raids:** less work behind the scenes when a lot happens at once.
+  - Windows redraw a few times a second at most while reserves, rolls and item names pour in, instead of once for every message.
+  - The Reserves, Loot and Trades tabs read the raid roster once per redraw instead of once per row.
+  - The trade-timer check after looting skips items that can't have a trade timer (cloth, potions, BoE gear).
+  - The Guild Loot search waits for a pause in your typing, and the ledger is only recounted for guildmates when it has changed.
+- **Sturdier:** if one part of the addon runs into an error, the rest keeps working. The "something went wrong" notice now shows once instead of after every error (again after a `/reload` or `/kl errors clear`).
+
 ## 1.5.1
 
 - **Officer tools:** `/kl debug` and `/kl errors` only work for the guild's in-game **Officer** rank and up (Guild Master included). Kor'kron titles don't count.

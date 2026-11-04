@@ -71,20 +71,30 @@ end
 
 local function Container()
     local C = C_Container or {}
-    return C.GetContainerNumSlots or GetContainerNumSlots, C.GetContainerItemLink or GetContainerItemLink
+    return C.GetContainerNumSlots or GetContainerNumSlots, C.GetContainerItemLink or GetContainerItemLink, C.GetContainerItemInfo
+end
+
+-- only items bound to you can have a loot-trade timer. When the game says an item isn't bound
+-- (potions, reagents, BoE gear), its tooltip isn't built at all: a bag scan runs after every
+-- loot, and reading every tooltip in the bags each time was most of its cost. Unknown = look.
+local function MaybeTradeable(info)
+    if type(info) ~= "table" then return true end
+    local bound = info.isBound
+    if not KL.Readable(bound) or bound == nil then return true end
+    return bound and true or false
 end
 
 local lastShared = ""
 
 function Trades.Scan()
-    local numSlots, itemLink = Container()
+    local numSlots, itemLink, itemInfo = Container()
     if not numSlots then return end
     local mine, now = {}, time()
     for bag = 0, NUM_BAG_SLOTS or 4 do
         for slot = 1, (numSlots(bag) or 0) do
             local link = KL.Text(itemLink(bag, slot))
             local itemID = KL.ItemID(link)
-            if itemID then
+            if itemID and MaybeTradeable(itemInfo and itemInfo(bag, slot)) then
                 local seconds = TradeSeconds(bag, slot)
                 if seconds then mine[#mine + 1] = { itemID = itemID, link = link, expires = now + seconds } end
             end

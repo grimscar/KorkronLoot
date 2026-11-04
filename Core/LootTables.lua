@@ -178,11 +178,22 @@ function LootTables.Seen(zone)
     for _, boss in ipairs(bosses) do
         for _, id in ipairs(boss.items) do known[id] = true end
     end
-    local extra = {}
-    for _, e in ipairs(KL.Ledger.Entries()) do
-        if KL.LooseKey(e.zone) == KL.LooseKey(zone) and not known[e.itemID] then
-            known[e.itemID] = true
-            extra[#extra + 1] = e.itemID
+    -- (straight from the runs: the zone's key once, each run's zone key once per name)
+    local key, zoneKeys, extra = KL.LooseKey(zone), {}, {}
+    for _, run in pairs(KL.Ledger.Book().runs) do
+        local runZone = run.zone or ""
+        local runKey = zoneKeys[runZone]
+        if not runKey then
+            runKey = KL.LooseKey(runZone)
+            zoneKeys[runZone] = runKey
+        end
+        if runKey == key then
+            for _, a in pairs(run.awards) do
+                if a.i and not known[a.i] then
+                    known[a.i] = true
+                    extra[#extra + 1] = a.i
+                end
+            end
         end
     end
     if #extra > 0 then
@@ -216,10 +227,23 @@ function LootTables.SessionItems(s)
     return set
 end
 
+-- is this item in the session's loot table? (no table is built: this runs for every item the
+-- game finishes loading, for any addon or window)
+function LootTables.HasItem(s, itemID)
+    local bosses = s and s.lootTable
+    if not bosses or not itemID then return false end
+    for _, boss in ipairs(bosses) do
+        for _, id in ipairs(boss.items) do
+            if id == itemID then return true end
+        end
+    end
+    return false
+end
+
 -- names arrive from the server after we ask; remember them for search and redraw the picker
 KL:RegisterEvent("GET_ITEM_INFO_RECEIVED", function(itemID)
     local s = KL.DB:Session()
-    if s and s.lootTable and LootTables.SessionItems(s)[itemID] then
+    if LootTables.HasItem(s, itemID) then
         local name = KL.ItemInfo(itemID)
         if name then KL.db.items.names[itemID] = name end
         KL:Throttle("lootTableNames", 0.5, function() KL:Fire("ITEMS_UPDATED") end)

@@ -21,6 +21,9 @@ local Comm = KL.Comm
 local MANIFEST_INTERVAL = 120 -- seconds between our own manifest broadcasts
 local RESEND_INTERVAL = 60    -- don't send the same month twice within this
 
+-- goes up whenever the ledger changes, so work done on all of it is only redone then
+Ledger.version = 0
+
 local function Clean(s)
     return (string.gsub(tostring(s or ""), "[%^;,#]", ""))
 end
@@ -49,9 +52,13 @@ function Ledger.RunKey(ml, id)
     return KL.NameKey(ml) .. "#" .. tostring(id)
 end
 
+-- the month a run belongs to, in UTC: the same answer on every guildmate's PC whatever their time
+-- zone (local time put a run started late on the 31st in different months for different people,
+-- and their ledgers then kept asking each other for it without ever agreeing)
 local function Month(id)
-    return date("%Y-%m", tonumber(id) or 0)
+    return date("!%Y-%m", tonumber(id) or 0)
 end
+Ledger.Month = Month
 
 -- store one award; returns true if anything changed
 function Ledger.Add(ml, id, zone, n, award, authoritative)
@@ -64,12 +71,15 @@ function Ledger.Add(ml, id, zone, n, award, authoritative)
         run = { ml = ml, id = id, zone = zone, awards = {} }
         runs[key] = run
     end
-    if (not run.zone or run.zone == "") and zone and zone ~= "" then run.zone = zone end
+    if (not run.zone or run.zone == "") and zone and zone ~= "" then
+        run.zone = zone
+        Ledger.version = Ledger.version + 1
+    end
     local old = run.awards[n]
     if old and not authoritative then return false end
     if old and old.i == award.i and old.w == award.w and old.h == award.h then return false end
     run.awards[n] = { t = award.t, i = award.i, w = KL.NameKey(award.w), h = award.h, s = award.s }
-    Ledger.dirty = true
+    Ledger.version = Ledger.version + 1
     KL:Throttle("ledgerUpdated", 1, function() KL:Fire("LEDGER_UPDATED") end)
     return true
 end
@@ -118,6 +128,15 @@ function Ledger.RunCount()
     return n
 end
 
+-- how many awards the ledger holds (without building the list)
+function Ledger.Count()
+    local n = 0
+    for _, run in pairs(Ledger.Book().runs) do
+        for _ in pairs(run.awards) do n = n + 1 end
+    end
+    return n
+end
+
 -- syncing -------------------------------------------------------------------------------------
 
 local function Hash(s)
@@ -127,10 +146,16 @@ local function Hash(s)
 end
 Ledger.Hash = Hash
 
--- { [month] = { count, hash } }
+-- { [month] = { count, hash } }. Every guildmate's manifest is compared against it, so it's
+-- remembered until the ledger changes (hashing a big ledger byte by byte isn't free).
+local summaryCache = {}
+
 function Ledger.Summary()
+    local book = Ledger.Book()
+    local c = summaryCache
+    if c.book == book and c.version == Ledger.version then return c.summary end
     local keys = {}
-    for key, run in pairs(Ledger.Book().runs) do
+    for key, run in pairs(book.runs) do
         local month = Month(run.id)
         keys[month] = keys[month] or {}
         for n in pairs(run.awards) do table.insert(keys[month], key .. ":" .. n) end
@@ -140,6 +165,7 @@ function Ledger.Summary()
         table.sort(list)
         summary[month] = { count = #list, hash = Hash(table.concat(list, ",")) }
     end
+    c.book, c.version, c.summary = book, Ledger.version, summary
     return summary
 end
 
@@ -227,19 +253,27 @@ end)
 
 -- stats for the tracker ---------------------------------------------------------------------
 
--- the main character when Kor'kron Roster knows one (so alts count towards their player)
-function Ledger.MainOf(name)
+-- the main character when Kor'kron Roster knows one (so alts count towards their player).
+-- cache (optional): a table that remembers the answers during one pass over many entries.
+function Ledger.MainOf(name, cache)
+    if cache and name and cache[name] then return cache[name] end
+    local main = name
     local KR = _G.KorkronRoster
-    if not (KR and KR.DB and KR.db and KR.NameKey) then return name end
-    local ok, m = pcall(KR.DB.GetMember, KR.DB, KR.NameKey(name))
-    return (ok and m and m.main) or name
+    if KR and KR.DB and KR.db and KR.NameKey then
+        local ok, m = pcall(KR.DB.GetMember, KR.DB, KR.NameKey(name))
+        main = (ok and m and m.main) or name
+    end
+    if cache and name then cache[name] = main end
+    return main
 end
 
--- { { name, total, SR, MS, OS, DE, last } } sorted by total (items kept, so DE doesn't count)
-function Ledger.Players(entries, byMain)
+-- { { name, total, SR, MS, OS, DE, last } } sorted by total (items kept, so DE doesn't count).
+-- mains (optional): the MainOf cache to fill, so the caller can reuse it
+function Ledger.Players(entries, byMain, mains)
     local byName, list = {}, {}
+    mains = byMain and (mains or {}) or nil
     for _, e in ipairs(entries) do
-        local name = byMain and Ledger.MainOf(e.winner) or e.winner
+        local name = byMain and Ledger.MainOf(e.winner, mains) or e.winner
         local p = byName[name]
         if not p then
             p = { name = name, total = 0, last = 0, SR = 0, MS = 0, OS = 0, DE = 0 }
