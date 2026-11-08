@@ -15,7 +15,7 @@ local HELP = {
     "Raiders without the addon whisper the loot master: !sr [item]",
 }
 
--- admin tools: guild Officer rank and up only; everyone else doesn't see them at all
+-- admin tools: guild officers only (KL.IsOfficer); everyone else doesn't see them at all
 local ADMIN_HELP = {
     "|cffffd100Officer tools:|r",
     "/kl errors - show problems the addon ran into (for bug reports); /kl errors clear",
@@ -28,7 +28,7 @@ local function Run(input)
     cmd = string.lower(cmd or "")
     local Session, UI = KL.Session, KL.UI
 
-    -- to anyone below Officer, admin commands don't exist
+    -- to anyone but officers, admin commands don't exist
     if ADMIN[cmd] and not KL.IsOfficer() then cmd = "?unknown" end
 
     if cmd == "" or cmd == "show" then

@@ -487,7 +487,7 @@ local function Changed()
 end
 
 local answered = {} -- roll IDs we rolled on or passed, so an extended roll doesn't ask again
-local rollItems = {} -- roll ID -> item, for "You won ..." 
+local rollItems = {} -- roll ID -> item, for "You won ..."
 
 function Rolls.Pass(ask)
     ask = ask or Rolls.incoming

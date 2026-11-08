@@ -57,7 +57,7 @@ The ledger syncs at login and when a run ends; **Sync** does it on demand.
 
 ## If something doesn't work
 
-Raiders: let an officer know. Officers and the Guild Master: type `/kl errors` and send a screenshot of what it shows. `/kl debug` turns on extra chat lines about what the addon sees when a corpse is opened and rolls happen. These two commands only work for the in-game Officer rank and up.
+Raiders: let an officer know. Officers and the Guild Master: type `/kl errors` and send a screenshot of what it shows. `/kl debug` turns on extra chat lines about what the addon sees when a corpse is opened and rolls happen. These two commands only work for Hearth-Caller and higher ranks.
 
 Inside instances, Forever's client can hide `/roll` results from addons. When that happens, the loot master's addon rolls for anyone who clicks the roll window's buttons and posts the numbers in chat. For raiders without the addon, the loot master types their roll in with **... > Enter a roll**.
 
@@ -65,7 +65,7 @@ Inside instances, Forever's client can hide `/roll` results from addons. When th
 
 `/kl` `/kl sr` `/kl start` `/kl lock` `/kl unlock` `/kl post` `/kl missing` `/kl end` `/kl de <name>` `/kl items` `/kl minimap` `/kl help`
 
-Officer rank and up only: `/kl errors` `/kl errors clear` `/kl debug`
+Hearth-Caller and higher only: `/kl errors` `/kl errors clear` `/kl debug`
 
 ## Installing
 

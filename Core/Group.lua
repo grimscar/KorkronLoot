@@ -138,16 +138,17 @@ function Group.IAmMasterLooter(members)
 end
 
 -- guild officers ------------------------------------------------------------------------
--- The addon's admin tools (/kl debug, /kl errors) are for the guild's in-game Officer rank and
--- up, the Guild Master included. Only the real guild rank counts, not Kor'kron titles.
+-- The addon's admin tools (/kl debug, /kl errors) are for the guild's officers: this rank and
+-- every rank above it, the Guild Master included.
+local LOWEST_OFFICER_RANK = "hearth-caller"
 
 local function OfficerRankIndex()
     local count = Plain(GuildControlGetNumRanks and GuildControlGetNumRanks()) or 0
     for i = 1, count do
         local name = KL.Text(GuildControlGetRankName(i))
-        if name and string.lower(name) == "officer" then return i - 1 end
+        if name and string.lower(name) == LOWEST_OFFICER_RANK then return i - 1 end
     end
-    return 1 -- no rank named Officer: the rank right below the Guild Master
+    return 1 -- no rank of that name: the rank right below the Guild Master
 end
 
 function KL.IsOfficer()

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.3
+
+- **Officer tools follow the guild's new ranks.** `/kl debug` and `/kl errors` now work for High Overlord, Warmaster, Blood Guard, Quartermaster and Hearth-Caller. For everyone else these commands still don't exist.
+
 ## 1.5.2
 
 - **Fixed: long chat posts in big raids.** WoW cuts off chat messages over 255 characters, so "Still need soft reserves from: ..." and "Soft reserves:" lists in a full raid could lose names. Long posts and whispers are now split over several lines, never in the middle of an item link.
