@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0
+
+- **Layers tab (`/kl layers`).** Forever splits each zone into layers, and you only see people on your own. The new tab shows who in your party or raid looks to be with you, who is on another layer, who the game is about to move, and who is in another zone or an instance.
+  - Your addon works out your layer from the NPCs around you. If you show as Unknown, hover over or target any NPC.
+  - The group leader gets a chat line naming anyone on another layer, and if it's you, you get one too.
+- **Move with my group automatically** (Settings, off by default while we test it). When the game has a layer move waiting for you and you're in a group, it takes the move right away instead of waiting out the countdown. Never in combat or inside an instance. If the game blocks it, the setting turns itself off.
+- The tab buttons are a little narrower to make room.
+- **A new look, shared by all the Kor'kron mods:** iron frames with a blood-red title band, new lettering, darker buttons with the open tab and the main action in red, slim scroll bars and check boxes, and a round minimap button. Everything works as before. After updating, restart the game once (not just `/reload`) so the new art and lettering load.
+
 ## 1.5.3
 
 - **Officer tools follow the guild's new ranks.** `/kl debug` and `/kl errors` now work for High Overlord, Warmaster, Blood Guard, Quartermaster and Hearth-Caller. For everyone else these commands still don't exist.

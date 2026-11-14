@@ -38,6 +38,8 @@ local DEFAULTS = {
     raidWarning = true,  -- start rolls with a raid warning when allowed
     disenchanter = nil,
     shareLedger = true,  -- sync the loot ledger with guildmates
+    -- layerAutoMove (when grouped, take a layer move the game has waiting) is off until a player turns it on.
+    -- It has no default yet: a saved false would keep it off for everyone if it later defaults to on.
     tab = "RESERVES",
 }
 

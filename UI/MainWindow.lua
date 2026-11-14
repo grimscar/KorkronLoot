@@ -1,13 +1,14 @@
 -- Kor'kron Loot: the main window (Reserves, Loot, History and Settings tabs).
 local _, KL = ...
 
-local UI = KL.UI
+local UI, Style = KL.UI, KL.Style
 local Main = {}
 UI.Main = Main
 
 local Session, Group, Rolls, Loot, Rules = KL.Session, KL.Group, KL.Rolls, KL.Loot, KL.Rules
 
-local WIDTH, HEIGHT = 840, 520
+local WIDTH, HEIGHT = 840, 528
+local TOP = Style.TOP -- the tab row
 local frame
 local tabButtons = {}
 local panels = {}
@@ -124,13 +125,13 @@ local function UpdateReserveRow(row, data)
 end
 
 local function BuildReserves(panel)
-    local hdr = UI.Text(panel, "GameFontNormalSmall")
+    local hdr = UI.Text(panel, "KorkronLootFontNormalSmall")
     hdr:SetPoint("TOPLEFT", 6, 0)
     hdr:SetText("Raider")
-    local h1 = UI.Text(panel, "GameFontNormalSmall")
+    local h1 = UI.Text(panel, "KorkronLootFontNormalSmall")
     h1:SetPoint("TOPLEFT", 190, 0)
     h1:SetText("Reserve 1")
-    local h2 = UI.Text(panel, "GameFontNormalSmall")
+    local h2 = UI.Text(panel, "KorkronLootFontNormalSmall")
     h2:SetPoint("TOPLEFT", 418, 0)
     h2:SetText("Reserve 2")
 
@@ -138,7 +139,7 @@ local function BuildReserves(panel)
     reserveList:SetPoint("TOPLEFT", 0, -16)
     reserveList:SetPoint("BOTTOMRIGHT", 0, 0)
 
-    panel.empty = UI.Text(panel, "GameFontDisable", true)
+    panel.empty = UI.Text(panel, "KorkronLootFontDisable", true)
     panel.empty:SetPoint("CENTER")
     panel.empty:SetWidth(420)
     panel.empty:SetJustifyH("CENTER")
@@ -283,13 +284,13 @@ local function BuildLoot(panel)
     lootList:SetPoint("TOPLEFT", 0, 0)
     lootList:SetPoint("BOTTOMRIGHT", 0, 64)
 
-    panel.rolls = UI.Text(panel, "GameFontHighlightSmall", true)
+    panel.rolls = UI.Text(panel, "KorkronLootFontHighlightSmall", true)
     panel.rolls:SetPoint("BOTTOMLEFT", 4, 28)
     panel.rolls:SetPoint("RIGHT", -4, 0)
     panel.rolls:SetHeight(32)
     panel.rolls:SetJustifyV("TOP")
 
-    panel.deLabel = UI.Text(panel, "GameFontNormalSmall")
+    panel.deLabel = UI.Text(panel, "KorkronLootFontNormalSmall")
     panel.deLabel:SetPoint("BOTTOMLEFT", 4, 6)
     panel.deLabel:SetText("Disenchanter:")
     panel.de = UI.Button(panel, "", 160, function(self)
@@ -306,7 +307,7 @@ local function BuildLoot(panel)
     panel.rollAll:SetPoint("BOTTOMRIGHT", -4, 2)
 
     -- greens only reach the master looter when the game's threshold is Uncommon
-    panel.warn = UI.Text(panel, "GameFontHighlightSmall", true)
+    panel.warn = UI.Text(panel, "KorkronLootFontHighlightSmall", true)
     panel.warn:SetPoint("BOTTOMLEFT", panel.de, "BOTTOMRIGHT", 12, 4)
     panel.warn:SetPoint("RIGHT", panel.rollAll, "LEFT", -110, 0)
     panel.fixThreshold = UI.Button(panel, "Set to Uncommon", 104, function()
@@ -315,7 +316,7 @@ local function BuildLoot(panel)
     end, "Lets greens come to the master looter so Kor'kron Loot can roll or disenchant them. Needs the group leader.")
     panel.fixThreshold:SetPoint("RIGHT", panel.rollAll, "LEFT", -4, 0)
 
-    panel.empty = UI.Text(panel, "GameFontDisable", true)
+    panel.empty = UI.Text(panel, "KorkronLootFontDisable", true)
     panel.empty:SetPoint("CENTER", 0, 30)
     panel.empty:SetWidth(460)
     panel.empty:SetJustifyH("CENTER")
@@ -390,7 +391,7 @@ local function UpdateHistoryRow(row, a)
 end
 
 local function BuildHistory(panel)
-    panel.caption = UI.Text(panel, "GameFontNormalSmall")
+    panel.caption = UI.Text(panel, "KorkronLootFontNormalSmall")
     panel.caption:SetPoint("TOPLEFT", 6, 0)
     historyList = UI.CreateList(panel, "KorkronLootHistoryList", 24, CreateHistoryRow, UpdateHistoryRow)
     historyList:SetPoint("TOPLEFT", 0, -16)
@@ -427,14 +428,14 @@ local function BuildSettings(panel)
     local yLeft, yRight = -4, -4
 
     local function Header(x, y, text)
-        local fs = UI.Text(panel, "GameFontNormal")
+        local fs = UI.Text(panel, "KorkronLootFontNormal")
         fs:SetPoint("TOPLEFT", x, y)
         fs:SetText(text)
     end
 
     -- left column: rules and timers
     local function Choice(label, render, onClick, tip)
-        local text = UI.Text(panel, "GameFontHighlight")
+        local text = UI.Text(panel, "KorkronLootFontHighlight")
         text:SetPoint("TOPLEFT", LEFT, yLeft - 4)
         text:SetText(label)
         local btn = UI.Button(panel, "", 180, function() onClick() Main:Refresh() end, tip)
@@ -446,7 +447,7 @@ local function BuildSettings(panel)
 
     -- a number you can type, or nudge with - and +
     local function Number(label, key, min, max, step, unit, tip)
-        local text = UI.Text(panel, "GameFontHighlight")
+        local text = UI.Text(panel, "KorkronLootFontHighlight")
         text:SetPoint("TOPLEFT", LEFT, yLeft - 4)
         text:SetText(label)
         local function Set(value)
@@ -456,21 +457,18 @@ local function BuildSettings(panel)
         end
         local minus = UI.Button(panel, "-", 24, function() Set(KL.db.settings[key] - step) end)
         minus:SetPoint("TOPLEFT", LEFT + 190, yLeft)
-        local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
-        box:SetSize(40, 20)
-        box:SetPoint("LEFT", minus, "RIGHT", 8, 0)
-        box:SetAutoFocus(false)
+        local box = UI.EditBox(panel, 40)
+        box:SetPoint("LEFT", minus, "RIGHT", 4, 0)
         box:SetNumeric(true)
         box:SetMaxLetters(3)
         box:SetJustifyH("CENTER")
         box:SetScript("OnEnterPressed", function(self) Set(self:GetText()) self:ClearFocus() end)
         box:SetScript("OnEditFocusLost", function(self) Set(self:GetText()) end)
-        box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
         box:SetScript("OnEnter", function(self) Tip(self, label, tip) end)
         box:SetScript("OnLeave", function() GameTooltip:Hide() end)
         local plus = UI.Button(panel, "+", 24, function() Set(KL.db.settings[key] + step) end)
         plus:SetPoint("LEFT", box, "RIGHT", 4, 0)
-        local suffix = UI.Text(panel, "GameFontHighlightSmall")
+        local suffix = UI.Text(panel, "KorkronLootFontHighlightSmall")
         suffix:SetPoint("LEFT", plus, "RIGHT", 6, 0)
         suffix:SetText(unit)
         box.key = key
@@ -480,10 +478,9 @@ local function BuildSettings(panel)
 
     -- right column: on/off options
     local function Check(label, key, tip, after)
-        local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-        cb:SetSize(24, 24)
+        local cb = UI.CheckButton(panel)
         cb:SetPoint("TOPLEFT", RIGHT, yRight)
-        cb.label = UI.Text(cb, "GameFontHighlight")
+        cb.label = UI.Text(cb, "KorkronLootFontHighlight")
         cb.label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
         cb.label:SetText(label)
         cb:SetScript("OnClick", function(self)
@@ -526,6 +523,7 @@ local function BuildSettings(panel)
     Check("Start rolls with a raid warning", "raidWarning", "Raids only; needs raid leader or assistant. Parties use party chat.")
     Check("Show soft reserves on item tooltips", "tooltips")
     Check("Share the loot ledger with the guild", "shareLedger", "Swap loot history with guildmates so everyone has every run, even ones they missed.")
+    Check("Move with my group automatically", "layerAutoMove", "When you're in a group and the game has a layer move waiting for you, take it right away instead of waiting out the countdown. Never in combat or inside an instance. Still being tested: if the game blocks it, this turns itself off.")
     Check("Hide the minimap button", "minimapHidden", nil, function()
         KL.db.settings.minimap.hide = KL.db.settings.minimapHidden
         UI.MinimapButton:Update()
@@ -534,7 +532,7 @@ local function BuildSettings(panel)
     local y = math.min(yLeft, yRight) - 14
     Header(LEFT, y, "Item search")
     y = y - 20
-    panel.itemsText = UI.Text(panel, "GameFontHighlightSmall", true)
+    panel.itemsText = UI.Text(panel, "KorkronLootFontHighlightSmall", true)
     panel.itemsText:SetPoint("TOPLEFT", LEFT, y)
     panel.itemsText:SetWidth(420)
     panel.itemsButton = UI.Button(panel, "", 150, function()
@@ -669,12 +667,10 @@ local function BuildGuild(panel)
     end)
     panel.period:SetPoint("TOPLEFT", 0, 0)
 
-    local search = CreateFrame("EditBox", "KorkronLootLedgerSearch", panel, "InputBoxTemplate")
-    search:SetSize(170, 20)
-    search:SetPoint("LEFT", panel.period, "RIGHT", 14, 0)
-    search:SetAutoFocus(false)
-    search.placeholder = UI.Text(search, "GameFontDisableSmall")
-    search.placeholder:SetPoint("LEFT", 2, 0)
+    local search = UI.EditBox(panel, 170, "KorkronLootLedgerSearch")
+    search:SetPoint("LEFT", panel.period, "RIGHT", 10, 0)
+    search.placeholder = UI.Text(search, "KorkronLootFontDisableSmall")
+    search.placeholder:SetPoint("LEFT", 6, 0)
     search.placeholder:SetText("Find a player or item")
     search:SetScript("OnTextChanged", function(self)
         guildState.query = string.lower(strtrim(self:GetText() or ""))
@@ -687,10 +683,9 @@ local function BuildGuild(panel)
     search:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
     search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 
-    local mains = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    mains:SetSize(24, 24)
+    local mains = UI.CheckButton(panel)
     mains:SetPoint("LEFT", search, "RIGHT", 12, 0)
-    mains.label = UI.Text(mains, "GameFontNormalSmall")
+    mains.label = UI.Text(mains, "KorkronLootFontNormalSmall")
     mains.label:SetPoint("LEFT", mains, "RIGHT", 2, 0)
     mains.label:SetText("Count alts as their main")
     mains:SetScript("OnClick", function(self)
@@ -717,7 +712,7 @@ local function BuildGuild(panel)
     entryList:SetPoint("TOPLEFT", 244, -30)
     entryList:SetPoint("BOTTOMRIGHT", 0, 18)
 
-    panel.caption = UI.Text(panel, "GameFontDisableSmall")
+    panel.caption = UI.Text(panel, "KorkronLootFontDisableSmall")
     panel.caption:SetPoint("BOTTOMLEFT", 4, 2)
 end
 
@@ -794,7 +789,7 @@ local function UpdateTradeRow(row, r)
 end
 
 local function BuildTrades(panel)
-    panel.caption = UI.Text(panel, "GameFontHighlightSmall", true)
+    panel.caption = UI.Text(panel, "KorkronLootFontHighlightSmall", true)
     panel.caption:SetPoint("TOPLEFT", 6, 0)
     panel.caption:SetPoint("RIGHT", -6, 0)
     panel.caption:SetText("Items that can still change hands. Trade timers come from each raider's own addon, so raiders without Kor'kron Loot aren't listed. "
@@ -802,12 +797,12 @@ local function BuildTrades(panel)
     tradeList = UI.CreateList(panel, "KorkronLootTradeList", 24, CreateTradeRow, UpdateTradeRow)
     tradeList:SetPoint("TOPLEFT", 0, -34)
     tradeList:SetPoint("BOTTOMRIGHT", 0, 18)
-    panel.empty = UI.Text(panel, "GameFontDisable", true)
+    panel.empty = UI.Text(panel, "KorkronLootFontDisable", true)
     panel.empty:SetPoint("CENTER")
     panel.empty:SetWidth(460)
     panel.empty:SetJustifyH("CENTER")
     panel.empty:SetText("Nothing tradeable right now.\nItems with a trade timer, and BoE items handed out this run, show up here.")
-    panel.status = UI.Text(panel, "GameFontDisableSmall")
+    panel.status = UI.Text(panel, "KorkronLootFontDisableSmall")
     panel.status:SetPoint("BOTTOMLEFT", 4, 2)
 end
 
@@ -816,6 +811,68 @@ local function RefreshTrades(panel)
     tradeList:SetItems(rows)
     panel.empty:SetShown(#rows == 0)
     panel.status:SetText(string.format("You have %d item(s) with a trade timer.", #KL.Trades.mine))
+end
+
+-- layers tab: who in the group is on the same layer -----------------------------------------------
+
+local layerList
+
+local function CreateLayerRow(list)
+    local row = CreateFrame("Frame", nil, list)
+    row.name = UI.Text(row)
+    row.name:SetPoint("LEFT", 6, 0)
+    row.name:SetWidth(280)
+    row.status = UI.Text(row)
+    row.status:SetPoint("LEFT", 292, 0)
+    row.status:SetWidth(110)
+    row.note = UI.Text(row)
+    row.note:SetPoint("LEFT", 408, 0)
+    row.note:SetPoint("RIGHT", -4, 0)
+    return row
+end
+
+local function UpdateLayerRow(row, r)
+    local name = KL.ColorName(r.name, r.class)
+    if r.leader then name = name .. " |cffffd100(leader)|r" end
+    if KL.IsMe(r.name) then name = name .. " |cff40ff40(you)|r" end
+    row.name:SetText(name)
+    row.status:SetText(KL.Layers.STATUS[r.status].label)
+    row.note:SetText(r.note and ("|cff9d9d9d" .. r.note .. "|r") or "")
+end
+
+local function BuildLayers(panel)
+    panel.caption = UI.Text(panel, "KorkronLootFontHighlightSmall", true)
+    panel.caption:SetPoint("TOPLEFT", 6, 0)
+    panel.caption:SetPoint("RIGHT", -6, 0)
+    panel.caption:SetText("Who in your group is on the same layer, for people in your zone. Each raider's addon reads their layer from nearby NPCs, so raiders without Kor'kron Loot show as Unknown. "
+        .. "Only the game can move someone to another layer.")
+    layerList = UI.CreateList(panel, "KorkronLootLayerList", 24, CreateLayerRow, UpdateLayerRow)
+    layerList:SetPoint("TOPLEFT", 0, -34)
+    layerList:SetPoint("BOTTOMRIGHT", 0, 18)
+    panel.empty = UI.Text(panel, "KorkronLootFontDisable", true)
+    panel.empty:SetPoint("CENTER")
+    panel.empty:SetWidth(460)
+    panel.empty:SetJustifyH("CENTER")
+    panel.empty:SetText("Join a party or raid to see who's on your layer.")
+    panel.status = UI.Text(panel, "KorkronLootFontDisableSmall")
+    panel.status:SetPoint("BOTTOMLEFT", 4, 2)
+end
+
+local function RefreshLayers(panel)
+    local rows = KL.Layers.Rows(Roster())
+    layerList:SetItems(rows)
+    panel.empty:SetShown(#rows == 0)
+    local split = 0
+    for _, r in ipairs(rows) do
+        if r.status == "split" then split = split + 1 end
+    end
+    if split > 0 then
+        panel.status:SetText(string.format("%d on another layer. They can accept the game's refresh prompt; if there isn't one, leaving and rejoining the group may help.", split))
+    elseif not KL.Layers.mine.server and not KL.Layers.mine.instance then
+        panel.status:SetText("Hover over or target any NPC so the addon can read your layer.")
+    else
+        panel.status:SetText("")
+    end
 end
 
 -- loot table menu (loot master) -----------------------------------------------------------------
@@ -867,6 +924,7 @@ local TABS = {
     { id = "LOOT", label = "Loot", build = BuildLoot, refresh = RefreshLoot },
     { id = "HISTORY", label = "This Run", build = BuildHistory, refresh = RefreshHistory },
     { id = "TRADES", label = "Trades", build = BuildTrades, refresh = RefreshTrades },
+    { id = "LAYERS", label = "Layers", build = BuildLayers, refresh = RefreshLayers },
     { id = "GUILD", label = "Guild Loot", build = BuildGuild, refresh = RefreshGuild },
     { id = "SETTINGS", label = "Settings", build = BuildSettings, refresh = RefreshSettings },
 }
@@ -895,7 +953,7 @@ function Main:Refresh()
     roster = nil -- read the group afresh for this redraw
     local tab = CurrentTab()
     for _, btn in ipairs(tabButtons) do
-        if btn.tabId == tab.id then btn:Disable() else btn:Enable() end
+        Style.SetButtonKind(btn, btn.tabId == tab.id)
     end
     for id, panel in pairs(panels) do panel:SetShown(id == tab.id) end
     frame.status:SetText(StatusText())
@@ -925,11 +983,11 @@ local function Build()
 
     local prev
     for _, tab in ipairs(TABS) do
-        local btn = UI.Button(frame, tab.label, 84, function() Main:SelectTab(tab.id) end)
+        local btn = UI.Button(frame, tab.label, 74, function() Main:SelectTab(tab.id) end)
         if prev then
             btn:SetPoint("LEFT", prev, "RIGHT", 4, 0)
         else
-            btn:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -30)
+            btn:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, TOP)
         end
         btn.tabId = tab.id
         tabButtons[#tabButtons + 1] = btn
@@ -938,10 +996,11 @@ local function Build()
 
     frame.start = UI.Button(frame, "Start", 100, function() Session.Start() end,
         "Open soft reserves for this dungeon or raid. Everyone in your group with Kor'kron Loot gets the reserve picker; the rest are told to whisper you !sr [item]. You become the loot master.")
-    frame.start:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -30)
+    frame.start:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, TOP)
+    Style.SetButtonKind(frame.start, true)
     frame.finish = UI.Button(frame, "End", 80, function() StaticPopup_Show("KORKRON_LOOT_END") end,
         "Close soft reserves. The awards stay in History.")
-    frame.finish:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -30)
+    frame.finish:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, TOP)
     frame.lock = UI.Button(frame, "Lock", 80, function() Session.SetLocked(not Session.Locked()) end,
         "Locked reserves can't be changed by raiders. You can still edit them.")
     frame.lock:SetPoint("RIGHT", frame.finish, "LEFT", -4, 0)
@@ -949,13 +1008,13 @@ local function Build()
         "Choose which dungeon or raid's loot raiders browse in their reserve picker. Picked automatically at Start when you're inside an instance.")
     frame.lootTable:SetPoint("RIGHT", frame.lock, "LEFT", -4, 0)
 
-    frame.status = UI.Text(frame, "GameFontHighlightSmall")
-    frame.status:SetPoint("TOPLEFT", 16, -60)
+    frame.status = UI.Text(frame, "KorkronLootFontHighlightSmall")
+    frame.status:SetPoint("TOPLEFT", 16, TOP - 30)
     frame.status:SetPoint("RIGHT", -16, 0)
 
     for _, tab in ipairs(TABS) do
         local panel = CreateFrame("Frame", nil, frame)
-        panel:SetPoint("TOPLEFT", 14, -80)
+        panel:SetPoint("TOPLEFT", 14, TOP - 50)
         panel:SetPoint("BOTTOMRIGHT", -12, 36)
         tab.build(panel)
         panel:Hide()
@@ -969,8 +1028,8 @@ local function Build()
     frame.missing = UI.Button(frame, "Who's missing", 110, function() Session.PostMissing() end, "Post who hasn't reserved yet to party/raid chat.")
     frame.missing:SetPoint("LEFT", frame.post, "RIGHT", 4, 0)
 
-    local version = UI.Text(frame, "GameFontDisableSmall")
-    version:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -7)
+    local version = UI.Text(frame, "KorkronLootFontDisableSmall")
+    version:SetPoint("RIGHT", frame, "TOPRIGHT", -34, -Style.BAND / 2)
     version:SetText("v" .. KL.version)
 
     frame:SetScript("OnShow", function() Main:Refresh() end)
@@ -1035,6 +1094,7 @@ KL:On("ROLL_UPDATED", RequestRefresh)
 KL:On("ITEMS_UPDATED", RequestRefresh)
 KL:On("LEDGER_UPDATED", RequestRefresh)
 KL:On("TRADES_UPDATED", RequestRefresh)
+KL:On("LAYERS_UPDATED", RequestRefresh)
 KL:On("LOOT_UPDATED", function()
     -- the master looter sees the loot tab when a corpse with something to hand out opens
     if Loot.open and #Loot.drops > 0 then

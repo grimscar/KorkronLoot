@@ -3,14 +3,15 @@
 -- Drag the top window to move the stack.
 local _, KL = ...
 
-local UI = KL.UI
+local UI, Style = KL.UI, KL.Style
 local RollPopup = {}
 UI.RollPopup = RollPopup
 
 local Rolls = KL.Rolls
 
 local MAX_WINDOWS = 6
-local HEIGHT, GAP = 112, 4
+local HEIGHT, GAP = 120, 4
+local TOP = Style.TOP
 local windows = {}
 local anchor
 local seen = {} -- roll IDs we already played the sound for
@@ -26,7 +27,7 @@ local function Anchor()
 end
 
 local function Build(i)
-    local frame = CreateFrame("Frame", "KorkronLootRollPopup" .. i, UIParent, "BasicFrameTemplateWithInset")
+    local frame = CreateFrame("Frame", "KorkronLootRollPopup" .. i, UIParent)
     frame:SetSize(330, HEIGHT)
     frame:SetPoint("TOP", Anchor(), "TOP", 0, -(i - 1) * (HEIGHT + GAP))
     frame:SetFrameStrata("DIALOG")
@@ -37,27 +38,25 @@ local function Build(i)
     frame:SetScript("OnDragStop", function() Anchor():StopMovingOrSizing() end)
     frame:Hide()
     UI.MakePopup(frame)
-    -- the template's close button passes on this roll
-    local close = frame.CloseButton or _G[frame:GetName() .. "CloseButton"]
-    if type(close) == "table" and close.SetScript then close:SetScript("OnClick", function() Rolls.Pass(frame.ask) end) end
-
-    frame.title = UI.Text(frame, "GameFontHighlight")
-    frame.title:SetPoint("TOP", frame.TitleBg or frame, "TOP", 0, -3)
+    Style.Window(frame, "")
+    -- closing passes on this roll
+    frame.closeButton:SetScript("OnClick", function() Rolls.Pass(frame.ask) end)
 
     frame.item = UI.ItemCell(frame, 30)
-    frame.item:SetPoint("TOPLEFT", 14, -30)
+    frame.item:SetPoint("TOPLEFT", 14, TOP)
     frame.item:SetPoint("RIGHT", -60, 0)
 
-    frame.timer = UI.Text(frame, "GameFontNormalLarge")
-    frame.timer:SetPoint("TOPRIGHT", -18, -36)
+    frame.timer = UI.Text(frame, "KorkronLootFontNormalLarge")
+    frame.timer:SetPoint("TOPRIGHT", -18, TOP - 6)
 
-    frame.kind = UI.Text(frame, "GameFontHighlightSmall")
-    frame.kind:SetPoint("TOPLEFT", 18, -62)
+    frame.kind = UI.Text(frame, "KorkronLootFontHighlightSmall")
+    frame.kind:SetPoint("TOPLEFT", 18, TOP - 32)
     frame.kind:SetPoint("RIGHT", -16, 0)
 
     frame.ms = UI.Button(frame, "Main Spec", 96, function() Rolls.DoRoll("MS", frame.ask) end)
     frame.os = UI.Button(frame, "Off Spec", 96, function() Rolls.DoRoll("OS", frame.ask) end)
     frame.sr = UI.Button(frame, "Roll", 96, function() Rolls.DoRoll("MS", frame.ask) end)
+    Style.SetButtonKind(frame.sr, true)
     frame.pass = UI.Button(frame, PASS or "Pass", 80, function() Rolls.Pass(frame.ask) end)
     frame.pass:SetPoint("BOTTOMRIGHT", -14, 10)
     frame.os:SetPoint("RIGHT", frame.pass, "LEFT", -4, 0)

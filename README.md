@@ -55,6 +55,22 @@ Every item handed out goes into the guild loot ledger, which is kept permanently
 
 The ledger syncs at login and when a run ends; **Sync** does it on demand.
 
+## Layers
+
+Forever splits each zone into layers, and you only see people on your own. The **Layers** tab (`/kl layers`) helps your party or raid end up together. It lists everyone in the group:
+
+- **Looks together:** on the same layer as far as the addon can tell.
+- **Other layer:** split off from the group.
+- **Moving soon:** the game is about to move them.
+- **Other zone** and **In an instance:** layers are per zone and don't apply inside dungeons and raids, so they aren't compared.
+- **Unknown:** they don't have this version of the addon, or haven't seen an NPC yet. Your addon works out your layer from nearby NPCs, so hover over or target any NPC.
+
+Everyone in your zone is compared with the group leader, or with you if the leader is somewhere else. The leader gets a chat line naming anyone on another layer, and if it's you, you get one too.
+
+No addon can choose a layer: only the game can move you. If you've split off, accept the game's refresh prompt when it offers one. If it doesn't, leaving and rejoining the group may help.
+
+**Move with my group automatically** (Settings, off by default while we test it) takes a move the game has waiting right away, instead of waiting out the countdown. It only does this while you're in a group, and never in combat or inside an instance. If the game blocks it, the setting turns itself off.
+
 ## If something doesn't work
 
 Raiders: let an officer know. Officers and the Guild Master: type `/kl errors` and send a screenshot of what it shows. `/kl debug` turns on extra chat lines about what the addon sees when a corpse is opened and rolls happen. These two commands only work for Hearth-Caller and higher ranks.
@@ -63,7 +79,7 @@ Inside instances, Forever's client can hide `/roll` results from addons. When th
 
 ## Commands
 
-`/kl` `/kl sr` `/kl start` `/kl lock` `/kl unlock` `/kl post` `/kl missing` `/kl end` `/kl de <name>` `/kl items` `/kl minimap` `/kl help`
+`/kl` `/kl sr` `/kl start` `/kl lock` `/kl unlock` `/kl post` `/kl missing` `/kl end` `/kl de <name>` `/kl layers` `/kl items` `/kl minimap` `/kl help`
 
 Hearth-Caller and higher only: `/kl errors` `/kl errors clear` `/kl debug`
 

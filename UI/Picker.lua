@@ -4,9 +4,11 @@
 -- an item onto a slot.
 local _, KL = ...
 
-local UI = KL.UI
+local UI, Style = KL.UI, KL.Style
 local Picker = {}
 UI.Picker = Picker
+
+local TOP = Style.TOP
 
 local Session = KL.Session
 
@@ -115,7 +117,7 @@ end
 
 local function CreateResultRow(list)
     local row = UI.ItemCell(list, 22, function(self) if self.itemID then Add(self.itemID) end end)
-    row.header = UI.Text(row, "GameFontNormalSmall")
+    row.header = UI.Text(row, "KorkronLootFontNormalSmall")
     row.header:SetPoint("LEFT", 4, 0)
     row.header:SetPoint("RIGHT", -4, 0)
     return row
@@ -134,7 +136,7 @@ local function UpdateResultRow(row, entry)
 end
 
 local function Build()
-    frame = UI.CreateWindow("KorkronLootPicker", 420, 460, "Soft Reserves")
+    frame = UI.CreateWindow("KorkronLootPicker", 420, 468, "Soft Reserves")
     frame:SetFrameStrata("DIALOG")
 
     frame.slots = {}
@@ -145,7 +147,7 @@ local function Build()
                 Picker:Refresh()
             end
         end)
-        slot:SetPoint("TOPLEFT", 16, -30 - (i - 1) * 34)
+        slot:SetPoint("TOPLEFT", 16, TOP - (i - 1) * 34)
         slot:SetPoint("RIGHT", -16, 0)
         slot.bg = slot:CreateTexture(nil, "BACKGROUND")
         slot.bg:SetAllPoints()
@@ -163,16 +165,14 @@ local function Build()
         frame.slots[i] = slot
     end
 
-    frame.hint = UI.Text(frame, "GameFontDisableSmall", true)
-    frame.hint:SetPoint("TOPLEFT", 18, -100)
+    frame.hint = UI.Text(frame, "KorkronLootFontDisableSmall", true)
+    frame.hint:SetPoint("TOPLEFT", 18, TOP - 70)
     frame.hint:SetPoint("RIGHT", -16, 0)
 
-    local search = CreateFrame("EditBox", "KorkronLootPickerSearch", frame, "InputBoxTemplate")
-    search:SetSize(240, 20)
-    search:SetPoint("TOPLEFT", 22, -128)
-    search:SetAutoFocus(false)
-    search.placeholder = UI.Text(search, "GameFontDisableSmall")
-    search.placeholder:SetPoint("LEFT", 2, 0)
+    local search = UI.EditBox(frame, 240, "KorkronLootPickerSearch")
+    search:SetPoint("TOPLEFT", 18, TOP - 98)
+    search.placeholder = UI.Text(search, "KorkronLootFontDisableSmall")
+    search.placeholder:SetPoint("LEFT", 6, 0)
     search.placeholder:SetText("Search items, or shift-click one")
     search:SetScript("OnTextChanged", function(self)
         local text = self:GetText() or ""
@@ -193,15 +193,16 @@ local function Build()
     search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     frame.search = search
 
-    frame.caption = UI.Text(frame, "GameFontNormalSmall")
-    frame.caption:SetPoint("TOPLEFT", 18, -156)
+    frame.caption = UI.Text(frame, "KorkronLootFontNormalSmall")
+    frame.caption:SetPoint("TOPLEFT", 18, TOP - 126)
     frame.caption:SetPoint("RIGHT", -16, 0)
 
     results = UI.CreateList(frame, "KorkronLootPickerResults", 24, CreateResultRow, UpdateResultRow)
-    results:SetPoint("TOPLEFT", 14, -172)
+    results:SetPoint("TOPLEFT", 14, TOP - 142)
     results:SetPoint("BOTTOMRIGHT", -12, 40)
 
     frame.save = UI.Button(frame, "Save", 100, function() Picker:Save() end)
+    Style.SetButtonKind(frame.save, true)
     frame.save:SetPoint("BOTTOMRIGHT", frame, "BOTTOM", -4, 12)
     frame.cancel = UI.Button(frame, CANCEL or "Cancel", 100, function() frame:Hide() end)
     frame.cancel:SetPoint("BOTTOMLEFT", frame, "BOTTOM", 4, 12)
