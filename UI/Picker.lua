@@ -1,7 +1,3 @@
--- Kor'kron Loot: the soft reserve picker. Raiders pick their own; the loot master can open it
--- for anyone. Items come from a search, from what has dropped in this zone before, from
--- shift-clicking a link (bags, chat, AtlasLoot) while the search box is focused, or by dragging
--- an item onto a slot.
 local _, KL = ...
 
 local UI, Style = KL.UI, KL.Style
@@ -13,10 +9,10 @@ local TOP = Style.TOP
 local Session = KL.Session
 
 local frame, results
-local target      -- whose reserves (nil = mine)
-local picks = {}  -- item IDs being edited
+local target
+local picks = {}
 local query = ""
-local reservedBy = {} -- [itemID] = { "Name", "Name (x2)" }, worked out once per refresh, not per row
+local reservedBy = {}
 
 local function S() return KL.DB:Session() end
 
@@ -47,7 +43,6 @@ local function ZoneItems()
     for _, zone in ipairs(zones) do
         local seen = KL.db.zoneLoot[zone]
         if seen and next(seen) then
-            -- each name looked up once, not twice per comparison while sorting
             local ids, names = {}, {}
             for id in pairs(seen) do
                 ids[#ids + 1] = id
@@ -63,7 +58,6 @@ local function ZoneItems()
     return {}, current
 end
 
--- the run's loot table: boss headers followed by their items; with a query, only matches
 local function TableRows(s, q)
     local rows = {}
     for _, boss in ipairs(s.lootTable or {}) do
@@ -76,14 +70,12 @@ local function TableRows(s, q)
             rows[#rows + 1] = { header = boss.name }
             for _, id in ipairs(matches) do rows[#rows + 1] = id end
         elseif q == "" and #boss.items == 0 then
-            -- new Forever content: the boss is known, its loot isn't yet
             rows[#rows + 1] = { header = boss.name .. "  |cff808080(loot not known yet)|r" }
         end
     end
     return rows
 end
 
--- byItem: Session.ByItem(), already worked out by the caller
 local function ResultItems(byItem)
     local s = S()
     local hasTable = s and s.lootTable and #s.lootTable > 0
@@ -108,7 +100,6 @@ local function ResultItems(byItem)
     end
     local ids, zone = ZoneItems()
     if #ids > 0 then return ids, "Seen dropping in " .. zone end
-    -- what other raiders picked
     local popular = {}
     for _, e in ipairs(byItem) do popular[#popular + 1] = e.itemID end
     if #popular > 0 then return popular, "Reserved by others this run" end
@@ -177,7 +168,6 @@ local function Build()
     search:SetScript("OnTextChanged", function(self)
         local text = self:GetText() or ""
         self.placeholder:SetShown(text == "" and not self:HasFocus())
-        -- a pasted or shift-clicked link goes straight into a slot
         local id = string.match(text, "|Hitem:(%d+)")
         if id then
             self:SetText("")
@@ -207,7 +197,6 @@ local function Build()
     frame.cancel = UI.Button(frame, CANCEL or "Cancel", 100, function() frame:Hide() end)
     frame.cancel:SetPoint("BOTTOMLEFT", frame, "BOTTOM", 4, 12)
 
-    -- shift-clicking an item anywhere (bags, chat, AtlasLoot) while our box has focus
     if hooksecurefunc and ChatEdit_InsertLink then
         hooksecurefunc("ChatEdit_InsertLink", function(link)
             if frame:IsShown() and search:HasFocus() and KL.ItemID(link) then
@@ -261,7 +250,6 @@ function Picker:Save()
     if ok then frame:Hide() end
 end
 
--- name: whose reserves to edit (loot master only); nil for your own
 function Picker:Open(name)
     if not frame then Build() end
     target = name and KL.NameKey(name) or nil
@@ -287,8 +275,6 @@ function Picker:Hide()
     if frame then frame:Hide() end
 end
 
--- game and group events come in bursts (a raid's reserves arriving one by one, item names
--- loading): redraw at most every 0.2 s. Clicks and typing still redraw straight away.
 local function RequestRefresh()
     if frame and frame:IsShown() then
         KL:Throttle("pickerRefresh", 0.2, function() Picker:Refresh() end)

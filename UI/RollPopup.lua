@@ -1,6 +1,3 @@
--- Kor'kron Loot: roll windows. One small window per roll you can join, stacked down the screen:
--- the blue roll (soft reserve or Main Spec/Off Spec) and any number of green Need/Greed rolls.
--- Drag the top window to move the stack.
 local _, KL = ...
 
 local UI, Style = KL.UI, KL.Style
@@ -14,7 +11,7 @@ local HEIGHT, GAP = 120, 4
 local TOP = Style.TOP
 local windows = {}
 local anchor
-local seen = {} -- roll IDs we already played the sound for
+local seen = {}
 
 local function Anchor()
     if anchor then return anchor end
@@ -39,7 +36,6 @@ local function Build(i)
     frame:Hide()
     UI.MakePopup(frame)
     Style.Window(frame, "")
-    -- closing passes on this roll
     frame.closeButton:SetScript("OnClick", function() Rolls.Pass(frame.ask) end)
 
     frame.item = UI.ItemCell(frame, 30)

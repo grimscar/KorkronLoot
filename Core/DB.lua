@@ -1,19 +1,3 @@
--- Kor'kron Loot: saved data.
---
--- KorkronLootDB (account-wide)
---   settings                 options, see DEFAULTS
---   session                  the run in progress (the loot master's copy, or a raider's mirror)
---     id, ml, started, zone, max, bonus, locked
---     reserves[name]         { itemID, itemID }   (the same ID twice = double reserve)
---     classes[name]          class tag, for colouring
---     fulfilled[name][id]    true once they won a reserved item; it no longer counts
---     awards                 { { itemID, winner, how, score, time } }
---   history                  finished sessions, newest first
---   zoneLoot[zone][itemID]   last time that item dropped there (feeds the reserve picker)
---   drops[zone][boss][id]    what each boss drops, learned and shared by the guild (Drops.lua)
---   items.names[itemID]      item names for search (see Items.lua)
---   ledger[guild]            every award ever, shared with the guild (see Ledger.lua)
---   session.instance / lootTable   the run's loot table: { { name = boss, items = { ids } } }
 local _, KL = ...
 
 local DB = {}
@@ -26,20 +10,18 @@ local DEFAULTS = {
     debug = false,
     minimap = { angle = 220, hide = false },
     tooltips = true,
-    rollTime = 20,       -- seconds a roll stays open
-    doubleBonus = 10,    -- added to a soft reserve roll when both reserves are on that item
+    rollTime = 20,
+    doubleBonus = 10,
     maxReserves = 2,
-    threshold = 3,       -- lowest item quality for soft reserve rules (3 = rare/blue, 4 = epic)
-    greens = "ROLL",     -- greens below that: "ROLL" (BoE: Need/Greed roll, BoP: disenchanter) or "GAME"
-    greenRollTime = 60,  -- seconds a Need/Greed roll on a green stays open (they run side by side)
-    autoGreenRolls = true, -- start Need/Greed on greens as soon as the corpse is opened
-    autoGiveGreens = true, -- hand greens to their winner (or the disenchanter) without a click
-    announce = true,     -- post rolls and winners to group chat
-    raidWarning = true,  -- start rolls with a raid warning when allowed
+    threshold = 3,
+    greens = "ROLL",
+    greenRollTime = 60,
+    autoGreenRolls = true,
+    autoGiveGreens = true,
+    announce = true,
+    raidWarning = true,
     disenchanter = nil,
-    shareLedger = true,  -- sync the loot ledger with guildmates
-    -- layerAutoMove (when grouped, take a layer move the game has waiting) is off until a player turns it on.
-    -- It has no default yet: a saved false would keep it off for everyone if it later defaults to on.
+    shareLedger = true,
     tab = "RESERVES",
 }
 
@@ -64,7 +46,6 @@ function DB:Init()
     db.schema = db.schema or DB.SCHEMA
     db.settings = db.settings or {}
     ApplyDefaults(db.settings, DEFAULTS)
-    -- 1.4.0 rolled greens one at a time for 10s; side by side they get a minute
     if not db.settings.greenRollsSideBySide then
         db.settings.greenRollsSideBySide = true
         if db.settings.greenRollTime == 10 then db.settings.greenRollTime = 60 end
@@ -75,7 +56,6 @@ function DB:Init()
     db.items.names = db.items.names or {}
     db.ledger = db.ledger or {}
     if not db.drops then
-        -- drops seen before bosses were recorded
         db.drops = {}
         for zone, items in pairs(db.zoneLoot) do
             db.drops[zone] = { Other = {} }
@@ -86,7 +66,6 @@ function DB:Init()
     KL.db = db
 end
 
--- fill in missing tables so older or partial sessions never break lookups
 function DB.FixSession(s)
     s.reserves = s.reserves or {}
     s.classes = s.classes or {}
@@ -105,7 +84,6 @@ function DB:Session()
     return KL.db and KL.db.session
 end
 
--- move the current session into history
 function DB:Archive()
     local s = KL.db.session
     if not s then return end

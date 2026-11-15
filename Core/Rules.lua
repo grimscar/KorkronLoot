@@ -1,12 +1,3 @@
--- Kor'kron Loot: the guild's soft reserve rules. Pure logic, no game calls, so it can be tested.
---
--- When an item drops:
---   * one raider soft reserved it    -> it goes straight to them
---   * several raiders reserved it    -> only they roll (1-100); reserving it with both
---                                       picks adds the double-reserve bonus to the roll
---   * nobody reserved it             -> free roll, Main Spec (/roll) beats Off Spec (/roll 99)
---   * nobody rolls                   -> it goes to the disenchanter
--- A reserve someone has already won no longer counts. Ties re-roll between the tied players.
 local _, KL = ...
 
 local Rules = {}
@@ -18,7 +9,6 @@ Rules.SR = { min = 1, max = 100 }
 
 local TIER_ORDER = { SR = 1, MS = 1, OS = 2 }
 
--- how many of a player's reserves sit on this item (0, 1 or 2), ignoring ones already won
 function Rules.ReserveCount(session, name, itemID)
     local list = session and session.reserves[name]
     if not list then return 0 end
@@ -30,7 +20,6 @@ function Rules.ReserveCount(session, name, itemID)
     return n
 end
 
--- { { name, count }, ... } sorted by name; present(name) filters out people not in the raid
 function Rules.Reservers(session, itemID, present)
     local out = {}
     if not session or not itemID then return out end
@@ -44,10 +33,6 @@ function Rules.Reservers(session, itemID, present)
     return out
 end
 
--- what happens to a drop:
---   { kind = "AUTO", winner = name }
---   { kind = "SR", eligible = { [name] = count }, names = { ... } }
---   { kind = "MSOS" }
 function Rules.Decide(session, itemID, present)
     local reservers = Rules.Reservers(session, itemID, present)
     if #reservers == 1 then
@@ -63,7 +48,6 @@ function Rules.Decide(session, itemID, present)
     return { kind = "MSOS" }
 end
 
--- validate a reserve list: returns the cleaned list or nil and a reason
 function Rules.CheckReserves(items, max)
     local out = {}
     for _, id in ipairs(items or {}) do
@@ -76,22 +60,16 @@ function Rules.CheckReserves(items, max)
     return out
 end
 
--- rolls ------------------------------------------------------------------------------
--- roll = { kind = "SR" | "MSOS", eligible = { [name] = count } (SR), only = { [name] = true }
---          (tie-break), bonus = n, entries = { [name] = { value, tier, score, min, max } } }
-
 function Rules.NewRoll(kind, eligible, bonus)
     return { kind = kind, eligible = eligible, bonus = bonus or 0, entries = {}, round = 1 }
 end
 
--- a tie-break round between some players of the same roll
 function Rules.Reroll(roll, names)
     local only = {}
     for _, n in ipairs(names) do only[n] = true end
     return { kind = roll.kind, eligible = roll.eligible, bonus = roll.bonus, entries = {}, only = only, round = (roll.round or 1) + 1 }
 end
 
--- returns true, entry  or  false, reason
 function Rules.AcceptRoll(roll, name, value, min, max)
     if roll.entries[name] then return false, "already rolled" end
     if roll.only and not roll.only[name] then return false, "not in the tie-break" end
@@ -117,8 +95,6 @@ function Rules.AcceptRoll(roll, name, value, min, max)
     return true, entry
 end
 
--- a roll whose range was already checked elsewhere (greens' numbered ranges, rolls drawn by
--- the addon or typed in by the loot master): tier "MS" (Need) or "OS" (Greed), score 1-100
 function Rules.AcceptTier(roll, name, score, tier)
     if roll.entries[name] then return false, "already rolled" end
     if roll.only and not roll.only[name] then return false, "not in the tie-break" end
@@ -127,7 +103,6 @@ function Rules.AcceptTier(roll, name, score, tier)
     return true, entry
 end
 
--- entries best first: Main Spec before Off Spec, then highest score
 function Rules.Ranked(roll)
     local list = {}
     for _, e in pairs(roll.entries) do list[#list + 1] = e end
@@ -139,7 +114,6 @@ function Rules.Ranked(roll)
     return list
 end
 
--- { winner = entry }  or  { tie = { names } }  or  { none = true }
 function Rules.Resolve(roll)
     local ranked = Rules.Ranked(roll)
     local best = ranked[1]
@@ -155,7 +129,6 @@ function Rules.Resolve(roll)
     return { winner = best }
 end
 
--- "57 (+10 = 67)" style text for an entry
 function Rules.Describe(entry)
     if entry.tier == "SR" and entry.score ~= entry.value then
         return string.format("%d (+%d = %d)", entry.value, entry.score - entry.value, entry.score)

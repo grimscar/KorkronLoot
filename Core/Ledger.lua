@@ -1,16 +1,3 @@
--- Kor'kron Loot: the guild loot ledger - every item ever handed out, kept forever and shared
--- with the guild so nobody's copy has gaps.
---
--- KorkronLootDB.ledger[guild].runs["Loot Master#runID"] = {
---     ml, id (= the run's start time), zone,
---     awards[n] = { t = time, i = itemID, w = winner, h = how, s = score } }
---
--- Every award is identified by its run and number, so the same award recorded by ten raiders
--- is still one entry. Sync over the guild channel (prefix KRLOOT):
---   GM^month:count:hash,...            what I have, per month
---   GF^name^month                      "name, please share that month"
---   GE^ml^runID^zone^n,t,i,w,h,s;...   ledger entries
--- An entry is never overwritten, except by the loot master who recorded it.
 local _, KL = ...
 
 local Ledger = {}
@@ -18,10 +5,9 @@ KL.Ledger = Ledger
 
 local Comm = KL.Comm
 
-local MANIFEST_INTERVAL = 120 -- seconds between our own manifest broadcasts
-local RESEND_INTERVAL = 60    -- don't send the same month twice within this
+local MANIFEST_INTERVAL = 120
+local RESEND_INTERVAL = 60
 
--- goes up whenever the ledger changes, so work done on all of it is only redone then
 Ledger.version = 0
 
 local function Clean(s)
@@ -40,7 +26,6 @@ function Ledger.Book()
         book = { runs = {} }
         KL.db.ledger[key] = book
     end
-    -- the first time we know our guild, fold in runs recorded before the ledger existed
     if not KL.db.ledgerImported and key ~= "-" then
         KL.db.ledgerImported = true
         Ledger.ImportHistory()
@@ -52,15 +37,11 @@ function Ledger.RunKey(ml, id)
     return KL.NameKey(ml) .. "#" .. tostring(id)
 end
 
--- the month a run belongs to, in UTC: the same answer on every guildmate's PC whatever their time
--- zone (local time put a run started late on the 31st in different months for different people,
--- and their ledgers then kept asking each other for it without ever agreeing)
 local function Month(id)
     return date("!%Y-%m", tonumber(id) or 0)
 end
 Ledger.Month = Month
 
--- store one award; returns true if anything changed
 function Ledger.Add(ml, id, zone, n, award, authoritative)
     ml, id, n = KL.NameKey(ml), tonumber(id), tonumber(n)
     if not ml or not id or not n or not award.i or not award.w then return false end
@@ -84,7 +65,6 @@ function Ledger.Add(ml, id, zone, n, award, authoritative)
     return true
 end
 
--- called for every award of the current session (loot master and raiders alike)
 function Ledger.RecordSession(s, n)
     local a = s.awards[n]
     if not a or not a.winner then return end
@@ -92,7 +72,6 @@ function Ledger.RecordSession(s, n)
         { t = a.time, i = a.itemID, w = a.winner, h = a.how, s = a.score }, KL.IsMe(s.ml))
 end
 
--- runs recorded before the ledger existed
 function Ledger.ImportHistory()
     local sessions = {}
     for _, s in ipairs(KL.db.history) do sessions[#sessions + 1] = s end
@@ -102,9 +81,6 @@ function Ledger.ImportHistory()
     end
 end
 
--- reading -----------------------------------------------------------------------------------
-
--- every award as a flat list: { time, itemID, winner, how, score, zone, ml, runID }
 function Ledger.Entries(since)
     local out = {}
     for _, run in pairs(Ledger.Book().runs) do
@@ -128,7 +104,6 @@ function Ledger.RunCount()
     return n
 end
 
--- how many awards the ledger holds (without building the list)
 function Ledger.Count()
     local n = 0
     for _, run in pairs(Ledger.Book().runs) do
@@ -137,8 +112,6 @@ function Ledger.Count()
     return n
 end
 
--- syncing -------------------------------------------------------------------------------------
-
 local function Hash(s)
     local h = 5381
     for i = 1, #s do h = (h * 33 + string.byte(s, i)) % 4294967296 end
@@ -146,8 +119,6 @@ local function Hash(s)
 end
 Ledger.Hash = Hash
 
--- { [month] = { count, hash } }. Every guildmate's manifest is compared against it, so it's
--- remembered until the ledger changes (hashing a big ledger byte by byte isn't free).
 local summaryCache = {}
 
 function Ledger.Summary()
@@ -179,13 +150,12 @@ function Ledger.SendManifest()
         table.sort(entries)
         if #entries == 0 then entries[1] = "-" end
         Comm:SendList("GM^", entries, ",", "BULK", "GUILD")
-        -- what drops where travels with it (see Drops.lua)
         local drops = KL.Drops.ManifestEntries()
         if #drops > 0 then Comm:SendList("GDM^", drops, ";", "BULK", "GUILD") end
     end)
 end
 
-local wanted = {} -- month -> who to ask
+local wanted = {}
 
 Comm:RegisterHandler("GM", function(name, f)
     if not KL.db.settings.shareLedger then return end
@@ -209,7 +179,6 @@ Comm:RegisterHandler("GM", function(name, f)
             wipe(wanted)
         end)
     end
-    -- they may lack what we have; let them compare against us too
     if differs then Ledger.SendManifest() end
 end)
 
@@ -241,7 +210,6 @@ Comm:RegisterHandler("GE", function(name, f)
     if not KL.db.settings.shareLedger then return end
     local ml, id, zone = KL.NameKey(f[2]), tonumber(f[3]), f[4]
     if not ml or not id then return end
-    -- the loot master who recorded a run is the authority on it
     local authoritative = KL.SameName(name, ml)
     for entry in string.gmatch(f[5] or "", "[^;]+") do
         local n, t, i, w, h, s = string.match(entry, "^(%d+),(%d*),(%d+),([^,]*),([^,]*),(%-?%d*)$")
@@ -251,10 +219,6 @@ Comm:RegisterHandler("GE", function(name, f)
     end
 end)
 
--- stats for the tracker ---------------------------------------------------------------------
-
--- the main character when Kor'kron Roster knows one (so alts count towards their player).
--- cache (optional): a table that remembers the answers during one pass over many entries.
 function Ledger.MainOf(name, cache)
     if cache and name and cache[name] then return cache[name] end
     local main = name
@@ -267,8 +231,6 @@ function Ledger.MainOf(name, cache)
     return main
 end
 
--- { { name, total, SR, MS, OS, DE, last } } sorted by total (items kept, so DE doesn't count).
--- mains (optional): the MainOf cache to fill, so the caller can reuse it
 function Ledger.Players(entries, byMain, mains)
     local byName, list = {}, {}
     mains = byMain and (mains or {}) or nil
@@ -282,7 +244,7 @@ function Ledger.Players(entries, byMain, mains)
         end
         local kind = (e.how == "AUTO" and "SR") or e.how
         if p[kind] then p[kind] = p[kind] + 1 end
-        if kind ~= "DE" then p.total = p.total + 1 end -- disenchanting isn't loot for yourself
+        if kind ~= "DE" then p.total = p.total + 1 end
         if e.time > p.last then p.last = e.time end
     end
     table.sort(list, function(a, b)

@@ -1,4 +1,3 @@
--- Kor'kron Loot: minimap button (drag to move around the minimap edge).
 local _, KL = ...
 
 local UI = KL.UI

@@ -1,4 +1,3 @@
--- Kor'kron Loot: "Soft reserved by" lines on item tooltips during a run.
 local _, KL = ...
 
 local Tooltip = {}

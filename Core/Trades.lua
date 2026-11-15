@@ -1,11 +1,3 @@
--- Kor'kron Loot: what can still be traded after the loot is handed out.
---
--- Where the game gives a trade window on looted items, the item's tooltip says "You may trade
--- this item with players that were also eligible to loot this item for the next 1 hour 23 min".
--- Every raider's addon reads that from their own bags and shares it with the group, so the
--- Trades tab lists every tradeable item in the run, who holds it and how long is left.
--- Binds-when-equipped items handed out this run are listed too (tradeable until equipped).
---   X^itemID:seconds,itemID:seconds,...     my items with a trade timer (empty = none)
 local _, KL = ...
 
 local Trades = {}
@@ -13,10 +5,9 @@ KL.Trades = Trades
 
 local Comm = KL.Comm
 
-Trades.mine = {}   -- { { itemID, link, expires } }
-Trades.others = {} -- [name] = { { itemID, expires } }
+Trades.mine = {}
+Trades.others = {}
 
--- "for the next %s." -> a pattern capturing the duration text
 local function TradePattern()
     local fmt = BIND_TRADE_TIME_REMAINING
         or "You may trade this item with players that were also eligible to loot this item for the next %s."
@@ -26,7 +17,6 @@ local function TradePattern()
 end
 local PATTERN = TradePattern()
 
--- "1 hour 23 min" -> seconds
 function Trades.ParseDuration(text)
     text = KL.Text(text)
     if not text then return nil end
@@ -38,7 +28,6 @@ function Trades.ParseDuration(text)
     return seconds > 0 and seconds or nil
 end
 
--- the text lines of a bag item's tooltip
 local scanTip
 local function TooltipLines(bag, slot)
     local lines = {}
@@ -74,9 +63,6 @@ local function Container()
     return C.GetContainerNumSlots or GetContainerNumSlots, C.GetContainerItemLink or GetContainerItemLink, C.GetContainerItemInfo
 end
 
--- only items bound to you can have a loot-trade timer. When the game says an item isn't bound
--- (potions, reagents, BoE gear), its tooltip isn't built at all: a bag scan runs after every
--- loot, and reading every tooltip in the bags each time was most of its cost. Unknown = look.
 local function MaybeTradeable(info)
     if type(info) ~= "table" then return true end
     local bound = info.isBound
@@ -113,7 +99,6 @@ function Trades.Share(force)
     local key = table.concat(entries, ",")
     if key == lastShared and not force then return end
     lastShared = key
-    -- minute precision is plenty; resharing only when the list changes keeps traffic tiny
     Comm:SendList("X^", entries, ",", "BULK")
 end
 
@@ -126,13 +111,10 @@ Comm:RegisterHandler("X", function(name, f)
     KL:Fire("TRADES_UPDATED")
 end)
 
--- someone joined or reloaded and asked for the run: tell them what we can trade
 Comm:RegisterHandler("Q", function()
     KL:Debounce("tradesShare", 3 + math.random() * 3, function() Trades.Share(true) end)
 end)
 
--- everything tradeable in the group, soonest to expire first:
--- { itemID, holder, expires (trade timer) or bind = "BoE" }
 function Trades.Rows()
     local rows, seen, now = {}, {}, time()
     local function Add(holder, itemID, expires)
@@ -144,7 +126,6 @@ function Trades.Rows()
     for name, list in pairs(Trades.others) do
         for _, e in ipairs(list) do Add(name, e.itemID, e.expires) end
     end
-    -- binds-when-equipped items handed out this run (no timer: tradeable until equipped)
     local s = KL.DB:Session()
     for _, a in ipairs((s and s.awards) or {}) do
         if a.winner and a.how ~= "DE" and KL.BindType(a.itemID) == 2 and not seen[a.winner .. ":" .. a.itemID] then

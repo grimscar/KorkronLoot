@@ -1,7 +1,6 @@
--- Kor'kron Loot: namespace, utilities, event dispatch and timers.
 local ADDON_NAME, KL = ...
 
-KorkronLoot = KL -- global handle for debugging and other addons in the pack
+KorkronLoot = KL
 
 local GetMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 
@@ -20,35 +19,25 @@ local function Format(fmt, ...)
     return string.format(fmt, unpack(args, 1, n))
 end
 
--- all format arguments are tostring()'d, so only use %s in messages
 function KL:Print(fmt, ...)
     DEFAULT_CHAT_FRAME:AddMessage(CHAT_TAG .. Format(fmt, ...))
 end
 
 function KL:Debug(fmt, ...)
     if not (self.db and self.db.settings and self.db.settings.debug) then return end
-    if KL.IsOfficer and not KL.IsOfficer() then return end -- debug output is an officer tool
+    if KL.IsOfficer and not KL.IsOfficer() then return end
     DEFAULT_CHAT_FRAME:AddMessage("|cff888888[KL debug]|r " .. Format(fmt, ...))
 end
-
--- hidden values and errors --------------------------------------------------
--- Forever's client (like the newest WoW clients) can hide values from addons inside
--- instances: chat text, unit names and more come back as "secret values", and any string
--- work on one throws an error. Check with Readable/Text before touching game-provided text.
 
 function KL.Readable(value)
     return not (issecretvalue and issecretvalue(value))
 end
 
--- the value if it is a string we may read, else nil
 function KL.Text(value)
     if type(value) == "string" and KL.Readable(value) then return value end
     return nil
 end
 
--- WoW hides addon errors by default, so a failure would silently stop a feature. Everything
--- event-, timer-, message- and click-driven runs through Safe: errors are kept for /kl errors
--- and announced once in chat (again after /kl errors clear).
 KL.errors = {}
 
 local function RecordError(err)
@@ -63,7 +52,6 @@ local function RecordError(err)
     table.insert(KL.errors, { message = err, count = 1, time = time() })
     if #KL.errors > 20 then table.remove(KL.errors, 1) end
     if first and DEFAULT_CHAT_FRAME then
-        -- /kl errors is an officer tool; everyone else is pointed to an officer
         local ok, officer = pcall(function() return KL.IsOfficer and KL.IsOfficer() end)
         officer = ok and officer
         DEFAULT_CHAT_FRAME:AddMessage("|cffc41f3bKor'kron Loot:|r something went wrong. "
@@ -72,7 +60,6 @@ local function RecordError(err)
     end
 end
 
--- the error text plus where it happened (for /kl errors)
 local function Traceback(e)
     local stack = debugstack and debugstack(2, 4, 0)
     return tostring(e) .. (stack and ("\n" .. stack) or "")
@@ -82,7 +69,6 @@ function KL.Safe(fn, ...)
     local n = select("#", ...)
     local ok, result
     if n == 0 then
-        -- timers and most events: no arguments to carry, so no extra table or function
         ok, result = xpcall(fn, Traceback)
     else
         local args = { ... }
@@ -95,12 +81,9 @@ function KL.Safe(fn, ...)
     return result
 end
 
--- game events --------------------------------------------------------------
-
 local eventFrame = CreateFrame("Frame")
 local eventHandlers = {}
 
--- returns false if the client does not know the event
 function KL:RegisterEvent(event, handler)
     if not eventHandlers[event] then
         if not pcall(eventFrame.RegisterEvent, eventFrame, event) then return false end
@@ -118,8 +101,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 
--- internal message bus (SESSION_UPDATED, ROLL_UPDATED, LOOT_UPDATED, ...) ---
-
 local callbacks = {}
 
 function KL:On(message, fn)
@@ -127,8 +108,6 @@ function KL:On(message, fn)
     table.insert(callbacks[message], fn)
 end
 
--- each listener runs on its own: a broken window refresh can't stop the others, or the code that
--- fired the message
 function KL:Fire(message, ...)
     local list = callbacks[message]
     if not list then return end
@@ -136,8 +115,6 @@ function KL:Fire(message, ...)
         KL.Safe(list[i], ...)
     end
 end
-
--- timers -------------------------------------------------------------------
 
 function KL:After(delay, fn)
     if C_Timer and C_Timer.After then
@@ -147,7 +124,6 @@ function KL:After(delay, fn)
     end
 end
 
--- run fn once things have been quiet for `delay` seconds
 local debounceTokens = {}
 function KL:Debounce(key, delay, fn)
     local token = (debounceTokens[key] or 0) + 1
@@ -161,7 +137,6 @@ function KL:CancelDebounce(key)
     debounceTokens[key] = (debounceTokens[key] or 0) + 1
 end
 
--- run fn at most once per `interval` seconds; the latest fn always runs eventually
 local throttleState = {}
 function KL:Throttle(key, interval, fn)
     local st = throttleState[key]
@@ -180,13 +155,6 @@ function KL:Throttle(key, interval, fn)
     end)
 end
 
--- names -------------------------------------------------------------------------
--- Forever characters have a first and last name. Depending on the API the pair comes
--- back as "First Last", "First-Last" or with "-Realm" appended, and UnitName("player")
--- only returns "First". Every record is keyed by NameKey(): realm removed, separator
--- normalised to a single space. Same rules as Kor'kron Roster.
-
--- "-Realm", worked out once the game knows the realm (NameKey runs for every message and name)
 local realmSuffix
 
 local function RealmSuffix()
@@ -219,7 +187,6 @@ local function HasLastName(key)
     return key ~= nil and string.find(key, " ", 1, true) ~= nil
 end
 
--- the same character, even when one side only knows the first name
 function KL.SameName(a, b)
     a, b = KL.NameKey(a), KL.NameKey(b)
     if not a or not b then return false end
@@ -230,7 +197,6 @@ end
 
 local playerKey
 
--- your own full name; falls back to the first name until the raid roster tells us the rest
 function KL.PlayerName()
     if playerKey then return playerKey end
     local candidates = {}
@@ -263,15 +229,12 @@ function KL.IsMe(name)
     return name ~= nil and KL.SameName(name, KL.PlayerName())
 end
 
--- items ---------------------------------------------------------------------------
-
 function KL.ItemID(link)
     if type(link) == "number" and KL.Readable(link) then return link end
     link = KL.Text(link)
     return link and tonumber(string.match(link, "item:(%d+)"))
 end
 
--- name, link, quality, icon; nil until the client has the item cached
 function KL.ItemInfo(itemID)
     if not itemID then return nil end
     local name, link, quality, _, _, _, _, _, _, icon
@@ -283,7 +246,6 @@ function KL.ItemInfo(itemID)
     return name, link, quality, icon
 end
 
--- 1 = binds when picked up, 2 = when equipped, 3 = when used, 4 = quest item; nil if unknown
 function KL.BindType(itemID)
     if not itemID then return nil end
     local bind
@@ -301,7 +263,6 @@ function KL.ItemIcon(itemID)
     return icon or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
--- ask the client to load an item so its link is ready by the time we need it
 function KL.PrimeItem(itemID)
     if not itemID then return end
     if C_Item and C_Item.RequestLoadItemDataByID then
@@ -311,7 +272,6 @@ function KL.PrimeItem(itemID)
     end
 end
 
--- a chat link when the item is cached, else "[item 12345]"
 function KL.ItemText(itemID)
     local _, link = KL.ItemInfo(itemID)
     if link then return link end
@@ -320,7 +280,6 @@ function KL.ItemText(itemID)
     return "[" .. (name or ("item " .. tostring(itemID))) .. "]"
 end
 
--- text without colour codes and inline icons ("|cff..", Forever's "|cnIQ4:", "|r", "|T...|t")
 function KL.StripCodes(s)
     s = string.gsub(tostring(s or ""), "|T.-|t", "")
     s = string.gsub(s, "|c%x%x%x%x%x%x%x%x", "")
@@ -329,15 +288,12 @@ function KL.StripCodes(s)
     return strtrim(s)
 end
 
--- a loose key for matching place and boss names from different sources
--- ("The Hall of Thanes" and "Hall of Thanes" match)
 function KL.LooseKey(s)
     s = string.lower(KL.StripCodes(s))
     s = string.gsub(s, "^the%s+", "")
     return (string.gsub(s, "[^%w]", ""))
 end
 
--- -1 if a < b, 0 if equal, 1 if a > b ("1.2.10" > "1.2.9")
 function KL.CompareVersions(a, b)
     local pa, pb = {}, {}
     for n in string.gmatch(tostring(a or ""), "%d+") do pa[#pa + 1] = tonumber(n) end

@@ -1,12 +1,3 @@
--- Kor'kron Loot: is everyone in the group on the same layer?
--- The server decides who is on which layer; no addon can choose. Each client works out its own layer
--- from the NPCs around it and tells the group, so the Layers tab can show who has split off. With the
--- layerAutoMove setting on, it also takes a move the game already has waiting.
---
--- NPC GUIDs read Creature-0-<server>-<instance>-<zoneUID>-<npcID>-<spawn>. On Forever the zoneUID differs
--- per player even on the same layer, so only <server>, the machine hosting that copy of the zone, can be
--- compared. A different server is surely another layer. The same server usually means the same layer, but
--- one machine can host two copies of a zone, which is why the tab says "Looks together".
 local _, KL = ...
 
 local Layers = {}
@@ -14,12 +5,10 @@ KL.Layers = Layers
 
 local Comm, Group = KL.Comm, KL.Group
 
--- a reading: { zone, server (nil until an NPC was seen), moving, instance }
 local mine = { moving = false, instance = false }
 Layers.mine = mine
-Layers.others = {} -- [name] = the reading they last sent
+Layers.others = {}
 
--- the rows of the Layers tab sort in this order
 Layers.STATUS = {
     split = { order = 1, label = "|cffff6060Other layer|r" },
     moving = { order = 2, label = "|cffffd100Moving soon|r" },
@@ -30,14 +19,11 @@ Layers.STATUS = {
     offline = { order = 7, label = "|cff9d9d9dOffline|r" },
 }
 
-local pending    -- an NPC that disagrees with our layer: { server, npc }
-local lastShared -- the last message sent, to send only changes
-local alerted    -- the last alert shown, so the same split isn't repeated
+local pending
+local lastShared
+local alerted
 local wasGrouped = false
 
--- reading our own layer ---------------------------------------------------------------------------
-
--- server, npcID for a creature or vehicle; nil for players, pets and values the game hides
 function Layers.ParseGUID(guid)
     guid = KL.Text(guid)
     if not guid then return nil end
@@ -54,8 +40,6 @@ local function Changed()
     KL:Fire("LAYERS_UPDATED")
 end
 
--- One NPC isn't enough to change our mind: at a zone border the neighbour's NPCs show too. A second
--- kind of NPC agreeing is, unless one of ours turned up in between.
 local function Read(unit)
     if mine.instance then return end
     local server, npc = Layers.ParseGUID(UnitGUID(unit))
@@ -71,7 +55,6 @@ local function Read(unit)
     end
 end
 
--- layers are per zone: a new zone or instance means reading it again
 local function UpdatePlace()
     local inside = IsInInstance()
     inside = not KL.Readable(inside) or (inside and true or false)
@@ -82,9 +65,6 @@ local function UpdatePlace()
     Changed()
 end
 
--- telling the group --------------------------------------------------------------------------------
-
--- L^zone^server^state: state is m (moving soon), i (in an instance) or -
 function Layers.Share(force)
     local state = mine.moving and "m" or (mine.instance and "i" or "-")
     local msg = table.concat({ "L", mine.zone or "", mine.server or 0, state }, "^")
@@ -106,7 +86,6 @@ Comm:RegisterHandler("L", function(name, f)
     KL:Fire("LAYERS_UPDATED")
 end)
 
--- someone joined or reloaded and asked for the run: tell them where we are
 Comm:RegisterHandler("Q", function()
     KL:Debounce("layersAnswer", 3 + math.random() * 3, function() Layers.Share(true) end)
 end)
@@ -124,19 +103,15 @@ local function GroupChanged()
     KL:Fire("LAYERS_UPDATED")
 end
 
--- who is where ---------------------------------------------------------------------------------------
-
 local function ReadingOf(name)
     if KL.IsMe(name) then return mine end
     local reading = Layers.others[name]
     if reading then return reading end
     for key, r in pairs(Layers.others) do
-        if KL.SameName(key, name) then return r end -- one side may only know the first name
+        if KL.SameName(key, name) then return r end
     end
 end
 
--- Everyone in our zone is compared with the group leader while the leader is here and has seen an NPC,
--- otherwise with us.
 local function Reference(members)
     for _, m in ipairs(members) do
         if m.rank == 2 then
@@ -159,7 +134,6 @@ local function StatusOf(m, r, ref)
     return "together"
 end
 
--- { name, class, leader, status (a key of STATUS), note }, whoever needs attention first
 function Layers.Rows(members)
     members = members or Group.Members()
     local ref = Reference(members)
@@ -178,7 +152,6 @@ function Layers.Rows(members)
     return rows
 end
 
--- the leader hears who has split off; everyone else only hears about themselves
 function Layers.Alert()
     local split = {}
     for _, row in ipairs(Layers.Rows()) do
@@ -198,11 +171,9 @@ function Layers.Alert()
     alerted = text
 end
 
--- taking a move the game has waiting ----------------------------------------------------------------
-
 local function MoveNow()
     if not (mine.moving and KL.db.settings.layerAutoMove and Group.InGroup()) then return end
-    if mine.instance or InCombatLockdown() then return end -- out of combat, PLAYER_REGEN_ENABLED tries again
+    if mine.instance or InCombatLockdown() then return end
     KL:Debug("Layers: taking the move the game has waiting.")
     C_PlayerInteractionManager.ShardTransferConfirm()
 end
@@ -213,7 +184,6 @@ local function SetMoving(moving)
     Changed()
 end
 
--- the game refused the call: don't try again on every move
 local function OnBlocked(addon, action)
     action = KL.Text(action)
     if addon ~= KL.name or not action or not string.find(action, "ShardTransferConfirm", 1, true) then return end
@@ -230,7 +200,6 @@ KL:RegisterEvent("SHARD_TRANSFER_IMMINENT", function()
     MoveNow()
 end)
 KL:RegisterEvent("SHARD_TRANSFER_CANCELLED", function() SetMoving(false) end)
--- also fires at login and /reload: reading the NPCs again is harmless
 KL:RegisterEvent("SHARD_TRANSFER", function()
     KL:Debug("Layers: the game moved us.")
     mine.moving, mine.server, pending = false, nil, nil

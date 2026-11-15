@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+
+- **The guild's crest**, the Kor'kron Guard's tabard emblem on crimson, now sits in the title band of every window, the same in all the Kor'kron mods. After updating, restart the game once (not just `/reload`) so the new art loads.
+
 ## 1.6.0
 
 - **Layers tab (`/kl layers`).** Forever splits each zone into layers, and you only see people on your own. The new tab shows who in your party or raid looks to be with you, who is on another layer, who the game is about to move, and who is in another zone or an instance.

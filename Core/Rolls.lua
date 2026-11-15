@@ -1,24 +1,3 @@
--- Kor'kron Loot: running rolls.
---
--- Blue and better: one roll at a time. Everyone types /roll (or clicks the roll window) and the
--- result is read from the game's own "X rolls N (1-100)" messages.
---
--- Greens: Need/Greed rolls run side by side, so trash loot can roll while the raid keeps
--- killing. A typed /roll doesn't say which item it's for, so each open green roll gets a
--- number (#1, #2, ...) and its own roll ranges, all exactly 100 wide so they're equally fair:
---   #n  Need  = /roll (200n-99)-(200n)      e.g. #1: /roll 101 200
---       Greed = /roll (200n+1)-(200n+100)   e.g. #1: /roll 201 300
--- Raiders with the addon just click Need or Greed; the loot master's addon draws their number.
--- Raiders without it can type the ranged /roll, or whisper the loot master "need 1"/"greed 1".
---
--- Inside instances Forever's client may hide /roll results from addons. Then roll buttons
--- roll through the loot master's addon (J), and the loot master can type in a roll read from
--- chat (... > Enter a roll).
---   O^rollID^itemID^kind^seconds^names^mode^tag  a roll opened (kind SR, MSOS or NG = a green;
---                                                names: who may roll, for SR and tie-breaks;
---                                                mode "A" = the addon rolls; tag = green #)
---   J^rollID^tier                                "roll for me" (MS/Need or OS/Greed)
---   C^rollID^winner^how^score                    a roll closed
 local _, KL = ...
 
 local Rolls = {}
@@ -26,13 +5,12 @@ KL.Rolls = Rolls
 
 local Comm, Group, Rules = KL.Comm, KL.Group, KL.Rules
 
-Rolls.current = nil  -- loot master: the blue roll { id, drop, roll, endsAt, seconds }
-Rolls.greens = {}    -- loot master: green rolls by id { ..., green = true, tag = n }
-Rolls.asks = {}      -- raider: rolls we may join, by id
-Rolls.incoming = nil -- raider: the first of those (the blue roll if there is one)
+Rolls.current = nil
+Rolls.greens = {}
+Rolls.asks = {}
+Rolls.incoming = nil
 local counter = 0
 
--- "%s rolls %d (%d-%d)" -> a Lua pattern capturing name, roll, low, high
 local function RollPattern()
     local fmt = RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)"
     local pattern = string.gsub(fmt, "([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
@@ -57,13 +35,10 @@ local function Names(list)
     return out
 end
 
--- green roll #tag's range for Need ("MS") or Greed ("OS")
 function Rolls.GreenRange(tag, tier)
     if tier == "OS" then return 200 * tag + 1, 200 * tag + 100 end
     return 200 * tag - 99, 200 * tag
 end
-
--- loot master ---------------------------------------------------------------------------
 
 local function Mode()
     return Rolls.hiddenRolls and "A" or "G"
@@ -73,7 +48,6 @@ local function IsGreen(drop)
     return drop.decision and drop.decision.green
 end
 
--- greens roll Need/Greed: the same rules as Main Spec/Off Spec under friendlier names
 local function TierName(drop, tier)
     if IsGreen(drop) then return tier == "OS" and "Greed" or "Need" end
     return tier
@@ -84,7 +58,6 @@ function Rolls.Active(cur)
     return cur ~= nil and (Rolls.current == cur or Rolls.greens[cur.id] == cur)
 end
 
--- the running roll for a drop, if any
 function Rolls.ForDrop(drop)
     if Rolls.current and Rolls.current.drop == drop then return Rolls.current end
     for _, cur in pairs(Rolls.greens) do
@@ -109,14 +82,13 @@ local function Broadcast(cur)
     local names = cur.roll.only and Names(cur.roll.only) or (cur.roll.kind == "SR" and Names(cur.roll.eligible)) or {}
     local kind = cur.green and "NG" or cur.roll.kind
     Comm:Send(table.concat({ "O", cur.id, cur.drop.itemID, kind, cur.seconds, table.concat(names, ","), Mode(), cur.tag or "" }, "^"), "ALERT")
-    -- the loot master may want it too; our own addon messages never come back to us
     Rolls.Receive(cur.id, cur.drop.itemID, kind, cur.seconds, names, Mode(), cur.tag)
 end
 
 local function Open(drop, roll, seconds, id, tag)
     if not id then
         counter = counter + 1
-        id = time() .. "." .. counter -- unique across reloads
+        id = time() .. "." .. counter
     end
     local cur = { id = id, drop = drop, roll = roll, seconds = seconds, endsAt = GetTime() + seconds, green = tag ~= nil, tag = tag }
     if cur.green then
@@ -150,7 +122,6 @@ local function GreenAnnounce(drop, tag, seconds)
     end
 end
 
--- a Need/Greed roll on a green, alongside any other rolls
 function Rolls.StartGreen(drop)
     if drop.result or drop.status == "ROLLING" then return false end
     local tag = FreeTag()
@@ -187,13 +158,11 @@ function Rolls.Start(drop)
     return true
 end
 
--- a free MS/OS roll instead of what the rules picked (e.g. no reserver wants it any more)
 function Rolls.StartFree(drop)
     drop.decision = { kind = "MSOS" }
     return Rolls.Start(drop)
 end
 
--- reopen a drop's roll (default: the blue roll) with the same entries and a longer timer
 function Rolls.Extend(seconds, drop)
     local cur = drop and Rolls.ForDrop(drop) or Rolls.current
     if not cur then return end
@@ -203,7 +172,6 @@ function Rolls.Extend(seconds, drop)
     Group.Announce(string.format("Rolling on %s extended by %d seconds.", cur.drop.link, seconds))
 end
 
--- stop a drop's roll without a winner (default: the blue roll, which also stops Roll all)
 function Rolls.Cancel(drop, quiet)
     local cur = drop and Rolls.ForDrop(drop) or Rolls.current
     if not cur then return end
@@ -233,7 +201,6 @@ local function Settle(cur, winner, how, score)
     if not cur.green then KL:After(1.5, Rolls.Next) end
 end
 
--- the timer ran out (or the loot master stopped it): pick the winner
 function Rolls.Conclude(cur)
     if not Rolls.Active(cur) then return end
     local drop, roll = cur.drop, cur.roll
@@ -260,7 +227,6 @@ function Rolls.Conclude(cur)
     end
 end
 
--- the blue roll's Stop button
 function Rolls.Close()
     if Rolls.current then Rolls.Conclude(Rolls.current) end
 end
@@ -270,14 +236,11 @@ function Rolls.CloseDrop(drop)
     if cur then Rolls.Conclude(cur) end
 end
 
--- seconds left on a roll (default: the blue roll, or the first one we were asked to join)
 function Rolls.Remaining(cur)
     cur = cur or Rolls.current or Rolls.incoming
     if not cur then return 0 end
     return math.max(0, math.ceil(cur.endsAt - GetTime()))
 end
-
--- Roll all: greens start side by side, everything else one after another ----------------
 
 Rolls.queue = {}
 
@@ -321,9 +284,6 @@ function Rolls.GreenCount()
     return n
 end
 
--- taking rolls ----------------------------------------------------------------------------
-
--- a roll drawn or typed in on a raider's behalf
 local function AddRoll(cur, name, tier, value, how)
     local ok
     if cur.green then
@@ -343,7 +303,6 @@ local TIERS = { "MS", "OS" }
 function Rolls.HandleRoll(roller, value, low, high)
     local member = Group.Find(roller)
     if not member then return end
-    -- a green's own range says which item it's for
     for _, cur in pairs(Rolls.greens) do
         for _, tier in ipairs(TIERS) do
             local rangeLow, rangeHigh = Rolls.GreenRange(cur.tag, tier)
@@ -366,7 +325,6 @@ end
 KL:RegisterEvent("CHAT_MSG_SYSTEM", function(message)
     if not Rolls.current and not next(Rolls.greens) then return end
     if not KL.Readable(message) then
-        -- the game is hiding system messages here: switch to rolls made by the addon
         if not Rolls.hiddenRolls then
             Rolls.hiddenRolls = true
             KL:Print("The game is hiding /roll results from addons here. Raiders' roll buttons now roll through your addon; enter other rolls with the ... button > Enter a roll.")
@@ -377,9 +335,6 @@ KL:RegisterEvent("CHAT_MSG_SYSTEM", function(message)
     if name then Rolls.HandleRoll(name, value, low, high) end
 end)
 
--- a raider clicked a roll button. Greens always roll through the addon (a typed /roll can't say
--- which green it's for). For the blue roll we use their real /roll if the game shows it to us,
--- and roll for them if it doesn't arrive.
 function Rolls.HandleJoin(name, id, tier)
     local cur = Find(id)
     if not cur then return end
@@ -392,7 +347,6 @@ function Rolls.HandleJoin(name, id, tier)
     end)
 end
 
--- whispers from raiders without the addon: "need 2", "greed 1", "n 2", "g" (if only one green)
 function Rolls.HandleWhisper(text, sender)
     text, sender = KL.Text(text), KL.Text(sender)
     if not text or not sender or not next(Rolls.greens) then return end
@@ -424,7 +378,6 @@ KL:RegisterEvent("CHAT_MSG_WHISPER", function(text, sender)
     if KL.Session.IsLootMaster() then Rolls.HandleWhisper(text, sender) end
 end)
 
--- the loot master types in a roll read from chat (for a drop's roll; default the blue roll)
 function Rolls.Enter(name, value, tier, drop)
     local cur = drop and Rolls.ForDrop(drop) or Rolls.current
     if not cur then
@@ -458,8 +411,6 @@ Comm:RegisterHandler("J", function(name, f)
     Rolls.HandleJoin(name, f[2], f[3] == "OS" and "OS" or "MS")
 end)
 
--- raiders --------------------------------------------------------------------------------
-
 function Rolls.CanRoll(ask)
     ask = ask or Rolls.incoming
     if not ask then return false end
@@ -470,7 +421,6 @@ function Rolls.CanRoll(ask)
     return false
 end
 
--- open asks: the blue roll first, then greens by number
 function Rolls.Asks()
     local list = {}
     for _, ask in pairs(Rolls.asks) do list[#list + 1] = ask end
@@ -486,8 +436,8 @@ local function Changed()
     KL:Fire("INCOMING_ROLL")
 end
 
-local answered = {} -- roll IDs we rolled on or passed, so an extended roll doesn't ask again
-local rollItems = {} -- roll ID -> item, for "You won ..."
+local answered = {}
+local rollItems = {}
 
 function Rolls.Pass(ask)
     ask = ask or Rolls.incoming
@@ -500,8 +450,6 @@ end
 function Rolls.DoRoll(tier, ask)
     ask = ask or Rolls.incoming
     if not ask then return end
-    -- the blue roll: a real /roll everyone sees, unless the game hides rolls here.
-    -- greens: always through the addon, so the roll can't be mixed up with another item
     if ask.kind ~= "NG" and ask.mode ~= "A" then
         local r = tier == "OS" and Rules.OS or Rules.MS
         RandomRoll(r.min, r.max)
@@ -515,12 +463,10 @@ function Rolls.DoRoll(tier, ask)
     Rolls.Pass(ask)
 end
 
--- a roll opened: show a roll window if we may join it
 function Rolls.Receive(id, itemID, kind, seconds, names, mode, tag)
     if answered[id] then return end
     local ask = { id = id, itemID = itemID, kind = kind, endsAt = GetTime() + (seconds or 20), names = names, mode = mode, tag = tonumber(tag) }
     rollItems[id] = itemID
-    -- only one blue roll runs at a time, so a new one replaces the old one
     if kind ~= "NG" then
         for key, other in pairs(Rolls.asks) do
             if other.kind ~= "NG" then Rolls.asks[key] = nil end

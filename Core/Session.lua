@@ -1,15 +1,3 @@
--- Kor'kron Loot: the session (a dungeon or raid run) and everyone's soft reserves.
---
--- The loot master owns the session. Raiders with the addon keep a mirror of it; raiders
--- without it whisper the loot master "!sr <item link>". Messages (prefix KRLOOT, "^"-separated):
---   S^id^ml^max^bonus^locked^zone^version   session state            (loot master)
---   A^id^name^class^itemID,itemID           one raider's reserves     (loot master)
---   W^id^n^itemID^winner^how^score          award number n            (loot master)
---   E^id                                     session ended            (loot master)
---   T^id^0^instance  /  T^id^n^boss^itemIDs   the run's loot table      (loot master)
---   Q                                        "send me the session"    (anyone)
---   V^id^itemID,itemID                       "set my reserves to..."  (raider)
---   N^name^text                              a message for one raider (loot master)
 local _, KL = ...
 
 local Session = {}
@@ -50,8 +38,6 @@ local function ParseIds(text)
     return out
 end
 
--- broadcasting (loot master) -----------------------------------------------------------
-
 local function SendState(prio)
     local s = S()
     Comm:Send(table.concat({ "S", s.id, s.ml, s.max, s.bonus, s.locked and 1 or 0, s.zone or "", KL.version }, "^"), prio or "ALERT")
@@ -91,8 +77,6 @@ local function Notify(name, text)
     end
 end
 
--- running a session (loot master) --------------------------------------------------------
-
 function Session.Start()
     if S() then
         KL:Print("Soft reserves are already running. End them first.")
@@ -111,7 +95,6 @@ function Session.Start()
     SendState()
     Group.Announce(string.format("Soft reserves are open: pick %d items with Kor'kron Loot (/kl) or whisper me \"!sr [item]\". Reserving the same item twice gives +%d on that roll.", s.max, s.bonus), true)
     KL:Fire("SESSION_UPDATED")
-    -- greens only reach the master looter if the game's loot threshold lets them through
     if KL.db.settings.greens == "ROLL" and Group.IsMasterLooting() then
         local current = Group.LootThreshold()
         if current and current > 2 then
@@ -123,7 +106,6 @@ function Session.Start()
             end
         end
     end
-    -- give the picker this instance's loot table
     KL.LootTables.AutoPick(function(tbl)
         if S() ~= s then return end
         if tbl then
@@ -154,7 +136,6 @@ function Session.SetLocked(locked)
     KL:Fire("SESSION_UPDATED")
 end
 
--- tbl = { name, bosses = { { name, items } } } or nil for none (loot master)
 function Session.SetLootTable(tbl)
     local s = S()
     if not s or not Session.IsLootMaster() then return end
@@ -176,8 +157,6 @@ function Session.End()
     KL:After(10, function() KL.Ledger.SendManifest() end)
 end
 
--- store a raider's reserves; the loot master can always edit, raiders only while unlocked.
--- Returns true or false and a reason.
 function Session.SetReserves(name, items, byLootMaster)
     local s = S()
     if not s then return false, "No soft reserves are running." end
@@ -196,7 +175,6 @@ function Session.SetReserves(name, items, byLootMaster)
     return true
 end
 
--- a raider (or the loot master for themselves) picks reserves
 function Session.Request(items)
     local s = S()
     if not s then
@@ -221,7 +199,6 @@ function Session.Request(items)
     return true
 end
 
--- index: where the loot master filed it (raiders), so a re-sent award replaces itself
 function Session.RecordAward(itemID, winner, how, score, index)
     local s = S()
     if not s then return end
@@ -239,9 +216,6 @@ function Session.RecordAward(itemID, winner, how, score, index)
     KL:Fire("SESSION_UPDATED")
 end
 
--- group chat summaries ----------------------------------------------------------------------
-
--- { { itemID, names = { "A", "B (x2)" } } } sorted by item
 function Session.ByItem()
     local s = S()
     local byItem, order = {}, {}
@@ -294,8 +268,6 @@ function Session.PostMissing()
     end
 end
 
--- whisper commands (loot master) -------------------------------------------------------------
-
 local function ReserveSummary(name)
     local s = S()
     local list = s and s.reserves[name]
@@ -334,7 +306,7 @@ function Session.HandleWhisper(text, sender)
         local added = {}
         for id in string.gmatch(command, "|Hitem:(%d+)") do added[#added + 1] = tonumber(id) end
         if #added == 0 then
-            for id in string.gmatch(command, "%d+") do added[#added + 1] = tonumber(id) end -- plain item IDs
+            for id in string.gmatch(command, "%d+") do added[#added + 1] = tonumber(id) end
         end
         if #added == 0 then
             Group.Whisper(sender, "Shift-click the item into your whisper: !sr [item]. Whisper \"!sr help\" for more.")
@@ -357,8 +329,6 @@ KL:RegisterEvent("CHAT_MSG_WHISPER", function(text, sender)
     Session.HandleWhisper(text, sender)
 end)
 
--- receiving -----------------------------------------------------------------------------
-
 local function FromLootMaster(name, id)
     local s = S()
     return s ~= nil and tostring(s.id) == tostring(id) and KL.SameName(s.ml, name)
@@ -369,7 +339,6 @@ Comm:RegisterHandler("S", function(name, f)
     local s = S()
     if not id then return end
     if not (s and tostring(s.id) == tostring(id)) then
-        -- a new session: only from someone running the group, and never over our own
         if Session.IsLootMaster() or not Group.IsManager(name) then return end
         if s then DB:Archive() end
         s = DB.NewSession(id, KL.NameKey(f[3]) or name)
@@ -406,7 +375,6 @@ Comm:RegisterHandler("W", function(name, f)
     if not FromLootMaster(name, f[2]) then return end
     local index, itemID, winner = tonumber(f[3]), tonumber(f[4]), KL.NameKey(f[5])
     if not index or not itemID or not winner or index > #s.awards + 50 then return end
-    -- fill any gap from a missed message so the list stays a proper array
     for i = #s.awards + 1, index - 1 do s.awards[i] = { itemID = 0, how = "?", time = 0 } end
     Session.RecordAward(itemID, winner, f[6], tonumber(f[7]), index)
 end)
@@ -457,7 +425,7 @@ Comm:RegisterHandler("V", function(name, f)
     local ok, reason = Session.SetReserves(name, ParseIds(f[3]))
     if not ok then
         Notify(name, reason)
-        SendReserves(KL.NameKey(name)) -- put their picker back to what we have
+        SendReserves(KL.NameKey(name))
     end
 end)
 
@@ -467,7 +435,6 @@ Comm:RegisterHandler("N", function(name, f)
     KL:Print(f[3] or "")
 end)
 
--- ask the loot master for the session after joining a group or reloading
 function Session.Ask()
     if Group.InGroup() and not Session.IsLootMaster() then
         KL:Throttle("ask", 10, function() Comm:Send("Q", "NORMAL") end)

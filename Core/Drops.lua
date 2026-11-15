@@ -1,14 +1,3 @@
--- Kor'kron Loot: what drops where, learned by the guild. Whenever anyone running the addon
--- loots a corpse inside a dungeon or raid, the items are recorded under that zone and boss.
--- The guild shares these notes, so loot tables fill in by themselves - which matters for
--- Forever's new dungeons that AtlasLoot doesn't fully know yet.
---
--- KorkronLootDB.drops[zone][boss][itemID] = true      (boss "Other" = chests, trash, unknown)
---
--- Sync over the guild channel, piggybacking on the ledger's timing:
---   GDM^zone~count~hash;...          what I know, per zone
---   GDF^name^zone                    "name, please share that zone"
---   GDE^zone^boss^itemID,itemID,...  drops
 local _, KL = ...
 
 local Drops = {}
@@ -17,9 +6,8 @@ KL.Drops = Drops
 local Comm = KL.Comm
 
 Drops.OTHER = "Other"
-Drops.MIN_QUALITY = 2 -- uncommon: dungeon greens are worth knowing about too
+Drops.MIN_QUALITY = 2
 
--- goes up whenever a drop note is added, so the sync summary is only rebuilt then
 Drops.version = 0
 
 local function Clean(s)
@@ -30,7 +18,6 @@ local function Book()
     return KL.db.drops
 end
 
--- returns true if this is new knowledge
 function Drops.Record(zone, boss, itemID)
     zone, boss = Clean(zone), Clean(boss)
     if zone == "" or not itemID then return false end
@@ -46,8 +33,6 @@ function Drops.Record(zone, boss, itemID)
     return true
 end
 
--- the dead creature we're looting, if we can tell
--- (the game may hide the target's name inside instances; then it's "Other")
 function Drops.CurrentBoss()
     local ok, name = pcall(function()
         if UnitExists("target") and UnitIsDead("target") and not UnitIsPlayer("target") then
@@ -57,7 +42,6 @@ function Drops.CurrentBoss()
     return (ok and name) or Drops.OTHER
 end
 
--- { [boss] = { itemIDs sorted } } for a zone, matched loosely by name
 function Drops.ForZone(zone)
     local key = KL.LooseKey(zone)
     if key == "" then return nil end
@@ -78,10 +62,6 @@ function Drops.ForZone(zone)
     return out
 end
 
--- syncing ------------------------------------------------------------------------------------
-
--- { [zone] = { count, hash } }, remembered until a drop note is added (every guildmate's
--- manifest is compared against it)
 local summaryCache = {}
 
 local function Summary()

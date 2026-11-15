@@ -1,4 +1,3 @@
--- Kor'kron Loot: who is in the group, who leads it and who is master looter.
 local _, KL = ...
 
 local Group = {}
@@ -6,7 +5,6 @@ KL.Group = Group
 
 local LOOT_METHODS = { [0] = "freeforall", [1] = "roundrobin", [2] = "master", [3] = "group", [4] = "needbeforegreed", [5] = "personalloot" }
 
--- values the game hides inside instances read as unknown instead of breaking us
 local function Plain(value)
     if KL.Readable(value) then return value end
 end
@@ -29,7 +27,6 @@ function Group.Channel()
     if Group.InGroup() then return "PARTY" end
 end
 
--- the name one API gives for a unit, as a key (nil if the API is missing, fails or hides it)
 local function KeyFrom(api, ...)
     if not api then return nil end
     local ok, n = pcall(api, ...)
@@ -40,7 +37,6 @@ local function Full(key)
     return key ~= nil and string.find(key, " ", 1, true) ~= nil
 end
 
--- full name for a unit: the APIs disagree on Forever, so take whichever has a last name
 function Group.UnitKey(unit)
     if UnitIsUnit and Flag(UnitIsUnit(unit, "player")) then return KL.PlayerName() end
     local a = KeyFrom(GetUnitName, unit, true)
@@ -52,7 +48,6 @@ function Group.UnitKey(unit)
     return a or b or c
 end
 
--- { name, class, online, rank (2 leader, 1 assistant, 0), isML, unit }
 function Group.Members()
     local list = {}
     if Group.InRaid() then
@@ -86,7 +81,6 @@ function Group.Members()
     return list
 end
 
--- the group member with this name: exact match first, then a unique first-name match
 function Group.Find(name, members)
     members = members or Group.Members()
     local key = KL.NameKey(name)
@@ -97,20 +91,17 @@ function Group.Find(name, members)
     local found
     for _, m in ipairs(members) do
         if KL.SameName(m.name, key) then
-            if found then return nil end -- two people share that first name
+            if found then return nil end
             found = m
         end
     end
     return found
 end
 
--- members (optional, here and below): a Members() list the caller already has, so checking
--- several things at once doesn't read the whole raid roster again for each
 function Group.IsMember(name, members)
     return Group.Find(name, members) ~= nil
 end
 
--- method name ("master", "group", ...) and the master looter's party index or raid index
 function Group.LootMethod()
     local method, partyID, raidID
     if GetLootMethod then
@@ -137,9 +128,6 @@ function Group.IAmMasterLooter(members)
     return ml ~= nil and KL.IsMe(ml)
 end
 
--- guild officers ------------------------------------------------------------------------
--- The addon's admin tools (/kl debug, /kl errors) are for the guild's officers: this rank and
--- every rank above it, the Guild Master included.
 local LOWEST_OFFICER_RANK = "hearth-caller"
 
 local function OfficerRankIndex()
@@ -148,7 +136,7 @@ local function OfficerRankIndex()
         local name = KL.Text(GuildControlGetRankName(i))
         if name and string.lower(name) == LOWEST_OFFICER_RANK then return i - 1 end
     end
-    return 1 -- no rank of that name: the rank right below the Guild Master
+    return 1
 end
 
 function KL.IsOfficer()
@@ -157,7 +145,6 @@ function KL.IsOfficer()
     return type(rankIndex) == "number" and rankIndex <= OfficerRankIndex()
 end
 
--- the game's master loot threshold: items below it skip the master looter (2 = uncommon)
 function Group.LootThreshold()
     local value = GetLootThreshold and GetLootThreshold()
     return Plain(value)
@@ -172,7 +159,6 @@ function Group.IAmLeader()
     return Flag(UnitIsGroupLeader and UnitIsGroupLeader("player"))
 end
 
--- leader, assistant or master looter: allowed to run the loot session
 function Group.IsManager(name, members)
     local m = Group.Find(name, members)
     return m ~= nil and (m.rank >= 1 or m.isML)
@@ -183,14 +169,8 @@ function Group.CanRaidWarn()
     return (UnitIsGroupLeader and UnitIsGroupLeader("player")) or (UnitIsGroupAssistant and UnitIsGroupAssistant("player")) or false
 end
 
--- chat announcements -----------------------------------------------------------------
-
--- the game refuses (or cuts) chat messages longer than this many bytes
 Group.MAX_CHAT = 255
 
--- the next link in text from pos ("|Hitem:...|h[Name]|h"), with the colour code in front of it and
--- the "|r" after it: start and end, or nil. Forever colours links as "|cnIQ4:" (a quality colour by
--- name); other clients and addons use "|cffa335ee". Both, and links without a colour, are found.
 local function FindLink(text, pos)
     local from = pos
     while true do
@@ -204,18 +184,15 @@ local function FindLink(text, pos)
             if string.sub(text, e + 1, e + 2) == "|r" then e = e + 2 end
             return c and (lookFrom + c - 1) or h, e
         end
-        from = h + 2 -- a broken "|H" without its "|h...|h": look further on
+        from = h + 2
     end
 end
 Group.FindLink = FindLink
 
--- split text into chat-sized lines, breaking at spaces and never inside an item link
--- (a 40-name "still need reserves from" list is far longer than one message)
 function Group.SplitChat(text, limit)
     limit = limit or Group.MAX_CHAT
     text = tostring(text or "")
     if #text <= limit then return { text } end
-    -- pieces: whole item links, and words that keep their trailing space
     local pieces, pos = {}, 1
     while pos <= #text do
         local s, e = FindLink(text, pos)
@@ -235,7 +212,6 @@ function Group.SplitChat(text, limit)
     end
     for _, piece in ipairs(pieces) do
         if #line + #strtrim(piece) > limit then Flush() end
-        -- a single word longer than a whole line (never a link): cut it
         while #piece > limit do
             lines[#lines + 1] = string.sub(piece, 1, limit)
             piece = string.sub(piece, limit + 1)

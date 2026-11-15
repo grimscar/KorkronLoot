@@ -1,7 +1,3 @@
--- Kor'kron Loot: the open loot window. For the master looter it lists every drop worth
--- handling, works out what the rules say for each, and hands items out with GiveMasterLoot
--- (allowed for addons, unlike guild promotions). Everyone records what dropped where, which
--- fills the "drops here" list in the reserve picker.
 local _, KL = ...
 
 local Loot = {}
@@ -9,11 +5,10 @@ KL.Loot = Loot
 
 local Group, Rules, Session = KL.Group, KL.Rules, KL.Session
 
-Loot.drops = {}   -- the open corpse: { slot, link, itemID, quality, decision, status, result }
+Loot.drops = {}
 Loot.open = false
-local carried = {} -- decided but not handed out yet, kept across closing and reopening the corpse
+local carried = {}
 
--- the game may hide any of these from addons inside instances; treat hidden as unknown
 local function Number(value)
     if type(value) == "number" and KL.Readable(value) then return value end
 end
@@ -40,7 +35,6 @@ local function TakeCarried(link)
     end
 end
 
--- rebuild the list of drops from the open loot window
 function Loot.Scan()
     local drops = {}
     local threshold = KL.db.settings.threshold
@@ -49,7 +43,6 @@ function Loot.Scan()
     local zone = KL.Text(GetRealZoneText and GetRealZoneText())
     local inInstance = KL.Safe(function() return IsInInstance and IsInInstance() and true or false end)
     local boss = KL.Drops.CurrentBoss()
-    -- the raid roster once for the whole corpse (each reserve check would read it again)
     local members = Group.Members()
     local function Present(name) return Group.Find(name, members) ~= nil end
     local masterLoot = Group.IsMasterLooting()
@@ -63,7 +56,6 @@ function Loot.Scan()
         local itemID = KL.ItemID(link)
         if not itemID then hidden = hidden + 1 end
         local quality = SlotQuality(slot) or (itemID and select(3, KL.ItemInfo(itemID)))
-        -- side notes must never stop the loot list from being built
         if itemID and inInstance and (quality or 0) >= KL.Drops.MIN_QUALITY then
             KL.Safe(KL.Drops.Record, zone, boss, itemID)
         end
@@ -92,7 +84,6 @@ function Loot.Scan()
     Loot.drops = drops
     if handling then
         KL:After(0.3, Loot.AutoGive)
-        -- greens start rolling right away; they run side by side while the raid moves on
         if KL.db.settings.autoGreenRolls then
             for _, drop in ipairs(drops) do
                 if drop.green and not drop.result and drop.status ~= "ROLLING" then KL.Rolls.StartGreen(drop) end
@@ -104,9 +95,6 @@ function Loot.Scan()
     KL:Fire("LOOT_UPDATED")
 end
 
--- greens below the soft reserve threshold: no reserves, just the guild's simple rule
---   binds on pickup  -> the disenchanter
---   anything else    -> a quick Need/Greed roll (Need = /roll, Greed = /roll 99)
 function Loot.NewGreen(link, itemID)
     local drop = { link = link, itemID = itemID, quality = 2, green = true }
     if KL.BindType(itemID) == 1 then
@@ -119,7 +107,6 @@ function Loot.NewGreen(link, itemID)
     return drop
 end
 
--- hand out decided greens one at a time without the loot master clicking each
 function Loot.AutoGive()
     if not Loot.open or not KL.db.settings.autoGiveGreens or Loot.autoGiving then return end
     for _, drop in ipairs(Loot.drops) do
@@ -127,7 +114,7 @@ function Loot.AutoGive()
         if drop.green and r and drop.slot and not drop.giving and not drop.autoTried then
             local target = r.how == "DE" and KL.db.settings.disenchanter or r.winner
             if target then
-                drop.autoTried = true -- one attempt; a failure leaves the Give button
+                drop.autoTried = true
                 Loot.autoGiving = true
                 Loot.Award(drop)
                 KL:After(0.4, function()
@@ -140,7 +127,6 @@ function Loot.AutoGive()
     end
 end
 
--- hand a drop to someone; how = "AUTO", "SR", "MS", "OS", "DE" or "ML" (picked by hand)
 function Loot.Give(drop, name, how, score)
     if not Loot.open then
         KL:Print("Open the loot window to hand out %s.", drop.link)
@@ -150,8 +136,6 @@ function Loot.Give(drop, name, how, score)
         KL:Print("Choose who gets %s first.", drop.link)
         return false
     end
-    -- the slot may have moved if something else was looted
-    -- (read like Scan does: a hidden link or count must not throw here)
     if not drop.slot or KL.Text(GetLootSlotLink(drop.slot)) ~= drop.link then
         drop.slot = nil
         for slot = 1, Number(GetNumLootItems()) or 0 do
@@ -174,7 +158,6 @@ function Loot.Give(drop, name, how, score)
     return false
 end
 
--- the decided winner, or the disenchanter
 function Loot.Award(drop)
     local r = drop.result
     if not r then return false end
@@ -217,7 +200,6 @@ end)
 
 KL:RegisterEvent("LOOT_CLOSED", function()
     Loot.open = false
-    -- keep anything already rolled for (or being rolled for) so reopening picks it up
     for _, drop in ipairs(Loot.drops) do
         if drop.status then
             drop.giving = nil
@@ -228,7 +210,6 @@ KL:RegisterEvent("LOOT_CLOSED", function()
     KL:Fire("LOOT_UPDATED")
 end)
 
--- drops waiting for the corpse to be reopened
 function Loot.Carried()
     return carried
 end

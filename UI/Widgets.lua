@@ -1,12 +1,9 @@
--- Kor'kron Loot: shared UI building blocks, in the Kor'kron look (UI/Style.lua).
 local _, KL = ...
 
 local Style = KL.Style
 local UI = {}
 KL.UI = UI
 
--- A scrolling list that only builds enough rows to fill its height.
---   createRow(list) -> row          updateRow(row, item, index)
 function UI.CreateList(parent, name, rowHeight, createRow, updateRow)
     local list = CreateFrame("Frame", name, parent)
     list.rowHeight = rowHeight
@@ -92,13 +89,11 @@ function UI.CreateList(parent, name, rowHeight, createRow, updateRow)
     return list
 end
 
--- pop-ups get their own frame level so overlapping windows don't show through each other
 function UI.MakePopup(frame)
     frame:SetToplevel(true)
     frame:HookScript("OnShow", function(self) self:Raise() end)
 end
 
--- a movable window that Escape closes; content starts below the title band (Style.BAND)
 function UI.CreateWindow(name, width, height, title)
     local frame = CreateFrame("Frame", name, UIParent)
     frame:SetSize(width, height)
@@ -135,7 +130,6 @@ function UI.Button(parent, text, width, onClick, tooltip)
     return btn
 end
 
--- font: one of Style.lua's font objects, KorkronLootFont<role>
 function UI.Text(parent, font, wrap)
     local fs = parent:CreateFontString(nil, "OVERLAY", font or "KorkronLootFontHighlightSmall")
     fs:SetJustifyH("LEFT")
@@ -143,7 +137,6 @@ function UI.Text(parent, font, wrap)
     return fs
 end
 
--- a check box; its label is the caller's
 function UI.CheckButton(parent)
     local cb = CreateFrame("CheckButton", nil, parent)
     cb:SetSize(24, 24)
@@ -151,7 +144,6 @@ function UI.CheckButton(parent)
     return cb
 end
 
--- a one-line text box; Escape lets go of it
 function UI.EditBox(parent, width, name)
     local box = CreateFrame("EditBox", name, parent, "BackdropTemplate")
     box:SetSize(width, 20)
@@ -161,7 +153,6 @@ function UI.EditBox(parent, width, name)
     return box
 end
 
--- item tooltip on hover; shift-click links it in chat
 function UI.ItemTooltip(owner, itemID)
     if not itemID then return end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
@@ -180,7 +171,6 @@ function UI.LinkItem(itemID)
     return false
 end
 
--- an icon + item name, hoverable; onClick(self, mouseButton) unless shift-clicked
 function UI.ItemCell(parent, height, onClick)
     local cell = CreateFrame("Button", nil, parent)
     cell:SetHeight(height)
@@ -214,9 +204,6 @@ function UI.ItemCell(parent, height, onClick)
     end
     return cell
 end
-
--- dropdown menu --------------------------------------------------------------------------
--- options: { label, value, selected, header } ; onPick(option) runs when one is clicked.
 
 local menu
 local MENU_ROW = 18
@@ -297,7 +284,6 @@ function UI.HideMenu()
     if menu then menu:Hide() end
 end
 
--- a menu of everyone in the group
 function UI.ShowMemberMenu(anchor, title, selected, onPick)
     local options = { { header = title } }
     local members = KL.Group.Members()

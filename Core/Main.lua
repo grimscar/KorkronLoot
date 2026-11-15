@@ -1,15 +1,13 @@
--- Kor'kron Loot: startup and group events.
 local ADDON_NAME, KL = ...
 
 local wasInGroup = false
 
 local function GroupChanged()
     local inGroup = KL.Group.InGroup()
-    KL.Group.Members() -- learns our full name from the raid roster
+    KL.Group.Members()
     if inGroup and not wasInGroup then
         KL.Session.Ask()
     elseif not inGroup and wasInGroup then
-        -- left the raid: a raider's copy of the session is no longer live
         if KL.DB:Session() and not KL.Session.IsLootMaster() then
             KL.DB:Archive()
             KL.Rolls.incoming = nil
@@ -36,7 +34,6 @@ KL:RegisterEvent("PLAYER_ENTERING_WORLD", function()
     KL:After(3, GroupChanged)
     if firstEntry then
         firstEntry = false
-        -- once the guild is known, compare loot ledgers with whoever is online
         KL:After(15 + math.random() * 15, function() KL.Ledger.SendManifest() end)
     end
 end)
@@ -49,7 +46,6 @@ KL:RegisterEvent("PARTY_LOOT_METHOD_CHANGED", function()
     KL:Fire("LOOT_UPDATED")
 end)
 
--- the loot master clicked Start: put the picker in front of everyone in the group
 KL:On("SESSION_OPENED", function()
     KL:After(0.5, function()
         local s = KL.DB:Session()

@@ -1,21 +1,13 @@
--- Kor'kron Loot: item names for the reserve picker's search box.
---
--- The game can't search items by name, so we keep our own list (rare quality and up).
--- It grows by itself from every item we see drop or get reserved, and "Build item search"
--- fills it in one go by asking the game about every classic item ID, plus the range Forever
--- uses for its new items (a few minutes, paused in combat). Our own code, written after looking at how Gargul_ItemData does it.
 local _, KL = ...
 
 local Items = {}
 KL.Items = Items
 
--- item IDs to scan: classic ends around 24300; Forever's new dungeon loot sits around 270000+
--- (going by the IDs AtlasLoot lists for it). Widen the second range if new items fall outside.
 Items.RANGES = { { 1, 25000 }, { 270000, 276000 } }
-Items.MIN_QUALITY = 3    -- rare
-local PER_TICK = 40      -- IDs checked every TICK seconds
+Items.MIN_QUALITY = 3
+local PER_TICK = 40
 local TICK = 0.1
-local INFO_TIMEOUT = 20  -- seconds to wait for the server once every ID has been asked about
+local INFO_TIMEOUT = 20
 
 local GetItemInfoInstant = GetItemInfoInstant or (C_Item and C_Item.GetItemInfoInstant)
 
@@ -29,7 +21,6 @@ function Items.Count()
     return n
 end
 
--- store an item we know about; returns true if it qualifies
 function Items.Remember(itemID, link)
     itemID = KL.ItemID(itemID)
     if not itemID then return false end
@@ -41,7 +32,6 @@ function Items.Remember(itemID, link)
     return true
 end
 
--- item IDs whose name contains the query, best matches first
 function Items.Search(query, limit)
     limit = limit or 30
     query = string.lower(strtrim(query or ""))
@@ -66,9 +56,7 @@ function Items.Search(query, limit)
     return out
 end
 
--- building the full list ----------------------------------------------------------------
-
-local scan -- { range, nextID, waiting = { [id] = true }, doneAsking }
+local scan
 local ticker = CreateFrame("Frame")
 ticker:Hide()
 

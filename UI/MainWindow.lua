@@ -1,4 +1,3 @@
--- Kor'kron Loot: the main window (Reserves, Loot, History and Settings tabs).
 local _, KL = ...
 
 local UI, Style = KL.UI, KL.Style
@@ -8,15 +7,13 @@ UI.Main = Main
 local Session, Group, Rolls, Loot, Rules = KL.Session, KL.Group, KL.Rolls, KL.Loot, KL.Rules
 
 local WIDTH, HEIGHT = 840, 528
-local TOP = Style.TOP -- the tab row
+local TOP = Style.TOP
 local frame
 local tabButtons = {}
 local panels = {}
 
 local function S() return KL.DB:Session() end
 
--- the group, read once per refresh (Main:Refresh starts over): every row's class colour, and the
--- buttons, would otherwise read the whole raid roster again
 local roster
 
 local function Roster()
@@ -30,8 +27,6 @@ local function ClassOf(name)
     return (m and m.class) or (s and s.classes[name])
 end
 
--- redraw soon, at most every 0.2 s: events and typing come in bursts (a raid's reserves arriving
--- one by one, a search being typed)
 local function RequestRefresh()
     if frame and frame:IsShown() then
         KL:Throttle("mainRefresh", 0.2, function() Main:Refresh() end)
@@ -44,8 +39,6 @@ local function Tip(owner, title, text)
     if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
     GameTooltip:Show()
 end
-
--- reserves tab ---------------------------------------------------------------------------
 
 local reserveList
 
@@ -158,8 +151,6 @@ local function RefreshReserves(panel)
     end
 end
 
--- loot tab ------------------------------------------------------------------------------
-
 local lootList
 
 local function DecisionText(drop)
@@ -235,7 +226,6 @@ local function CreateLootRow(list)
                 drop.result = nil
                 Rolls.StartFree(drop)
             elseif opt.value == "ENTER" then
-                -- for rolls the addon can't read (hidden by the game, or typed by raiders without it)
                 UI.ShowMemberMenu(self, "Whose roll?", nil, function(name)
                     KL:After(0, function() StaticPopup_Show("KORKRON_LOOT_ENTER_ROLL", name, nil, { name = name, drop = drop }) end)
                 end)
@@ -263,7 +253,6 @@ local function UpdateLootRow(row, drop)
         label = drop.decision.kind == "SR" and "SR roll" or (drop.green and "Need/Greed" or "Start roll")
     end
     row.action:SetText(label)
-    -- only one blue roll at a time; greens roll side by side
     local busy = not drop.green and Rolls.current and Rolls.current.drop ~= drop and not drop.result
     row.action:SetEnabled(not busy)
     local handling = Loot.open and drop.slot ~= nil
@@ -306,7 +295,6 @@ local function BuildLoot(panel)
     end, "Roll for every item on this corpse that isn't decided yet, one after another. Greens get a short Need/Greed roll and are handed out automatically.")
     panel.rollAll:SetPoint("BOTTOMRIGHT", -4, 2)
 
-    -- greens only reach the master looter when the game's threshold is Uncommon
     panel.warn = UI.Text(panel, "KorkronLootFontHighlightSmall", true)
     panel.warn:SetPoint("BOTTOMLEFT", panel.de, "BOTTOMRIGHT", 12, 4)
     panel.warn:SetPoint("RIGHT", panel.rollAll, "LEFT", -110, 0)
@@ -362,8 +350,6 @@ local function RefreshLoot(panel)
     end
 end
 
--- history tab --------------------------------------------------------------------------
-
 local historyList
 
 local function CreateHistoryRow(list)
@@ -411,8 +397,6 @@ local function RefreshHistory(panel)
     historyList:SetItems(items)
 end
 
--- settings tab -------------------------------------------------------------------------
-
 local QUALITY = { [2] = "|cff1eff00Uncommon|r and up", [3] = "|cff0070ddRare|r and up", [4] = "|cffa335eeEpic|r and up" }
 
 local function Cycle(values, current)
@@ -433,7 +417,6 @@ local function BuildSettings(panel)
         fs:SetText(text)
     end
 
-    -- left column: rules and timers
     local function Choice(label, render, onClick, tip)
         local text = UI.Text(panel, "KorkronLootFontHighlight")
         text:SetPoint("TOPLEFT", LEFT, yLeft - 4)
@@ -445,7 +428,6 @@ local function BuildSettings(panel)
         yLeft = yLeft - 30
     end
 
-    -- a number you can type, or nudge with - and +
     local function Number(label, key, min, max, step, unit, tip)
         local text = UI.Text(panel, "KorkronLootFontHighlight")
         text:SetPoint("TOPLEFT", LEFT, yLeft - 4)
@@ -476,7 +458,6 @@ local function BuildSettings(panel)
         yLeft = yLeft - 30
     end
 
-    -- right column: on/off options
     local function Check(label, key, tip, after)
         local cb = UI.CheckButton(panel)
         cb:SetPoint("TOPLEFT", RIGHT, yRight)
@@ -559,8 +540,6 @@ local function RefreshSettings(panel)
     end
 end
 
--- guild loot tab: the ledger as a tracker -----------------------------------------------------
-
 local PERIODS = {
     { label = "Last 30 days", days = 30 },
     { label = "Last 90 days", days = 90 },
@@ -578,8 +557,6 @@ local function HowLabel(how)
     return Loot.HOW_TEXT[how] or how or ""
 end
 
--- names: the lower-case item names looked up so far in this refresh (the same items come up
--- again and again in a big ledger; false = no name known)
 local function MatchesQuery(e, names)
     local q = guildState.query
     if q == "" then return true end
@@ -675,7 +652,6 @@ local function BuildGuild(panel)
     search:SetScript("OnTextChanged", function(self)
         guildState.query = string.lower(strtrim(self:GetText() or ""))
         self.placeholder:SetShown(self:GetText() == "" and not self:HasFocus())
-        -- not on every key: each redraw searches the whole ledger
         RequestRefresh()
     end)
     search:SetScript("OnEditFocusGained", function(self) self.placeholder:Hide() end)
@@ -724,7 +700,6 @@ local function RefreshGuild(panel)
     panel.period:SetText(PERIODS[guildState.period].label)
 
     local byMain = hasRoster and guildState.mains
-    -- each player's main, looked up once for the whole refresh
     local mains = byMain and {} or nil
     local filtered, names = {}, {}
     for _, e in ipairs(KL.Ledger.Entries(PeriodStart())) do
@@ -750,8 +725,6 @@ local function RefreshGuild(panel)
     panel.caption:SetText(string.format("%d items in the ledger from %d runs%s", KL.Ledger.Count(), KL.Ledger.RunCount(),
         KL.db.settings.shareLedger and ", shared with the guild" or " (sharing is off in Settings)"))
 end
-
--- trades tab: what can still be traded ----------------------------------------------------------
 
 local tradeList
 
@@ -813,8 +786,6 @@ local function RefreshTrades(panel)
     panel.status:SetText(string.format("You have %d item(s) with a trade timer.", #KL.Trades.mine))
 end
 
--- layers tab: who in the group is on the same layer -----------------------------------------------
-
 local layerList
 
 local function CreateLayerRow(list)
@@ -875,8 +846,6 @@ local function RefreshLayers(panel)
     end
 end
 
--- loot table menu (loot master) -----------------------------------------------------------------
-
 function Main:ShowLootTableMenu(anchor)
     KL.LootTables.Load(function(hasAtlas)
         local options = { { header = "Loot table for this run" } }
@@ -917,8 +886,6 @@ function Main:ShowLootTableMenu(anchor)
     end)
 end
 
--- frame ------------------------------------------------------------------------------------
-
 local TABS = {
     { id = "RESERVES", label = "Reserves", build = BuildReserves, refresh = RefreshReserves },
     { id = "LOOT", label = "Loot", build = BuildLoot, refresh = RefreshLoot },
@@ -950,7 +917,7 @@ end
 
 function Main:Refresh()
     if not frame or not frame:IsShown() then return end
-    roster = nil -- read the group afresh for this redraw
+    roster = nil
     local tab = CurrentTab()
     for _, btn in ipairs(tabButtons) do
         Style.SetButtonKind(btn, btn.tabId == tab.id)
@@ -1033,7 +1000,6 @@ local function Build()
     version:SetText("v" .. KL.version)
 
     frame:SetScript("OnShow", function() Main:Refresh() end)
-    -- the roll countdown
     local elapsed = 0
     frame:SetScript("OnUpdate", function(_, e)
         elapsed = elapsed + e
@@ -1042,7 +1008,6 @@ local function Build()
         if (Rolls.current and CurrentTab().id == "LOOT") or CurrentTab().id == "TRADES" then Main:Refresh() end
     end)
 
-    -- "57" = Main Spec/Need 57, "57 os" or "57 greed" = Off Spec/Greed 57
     local function EnterRoll(popup, data)
         local box = popup.editBox or popup.EditBox or (popup.GetEditBox and popup:GetEditBox())
         local text = string.lower(box and box:GetText() or "")
@@ -1096,7 +1061,6 @@ KL:On("LEDGER_UPDATED", RequestRefresh)
 KL:On("TRADES_UPDATED", RequestRefresh)
 KL:On("LAYERS_UPDATED", RequestRefresh)
 KL:On("LOOT_UPDATED", function()
-    -- the master looter sees the loot tab when a corpse with something to hand out opens
     if Loot.open and #Loot.drops > 0 then
         Main:Show("LOOT")
     end
