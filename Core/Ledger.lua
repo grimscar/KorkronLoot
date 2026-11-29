@@ -7,6 +7,7 @@ local Comm = KL.Comm
 
 local MANIFEST_INTERVAL = 120
 local RESEND_INTERVAL = 60
+local MANIFEST_PARTS_WAIT = 10
 
 Ledger.version = 0
 
@@ -156,14 +157,18 @@ function Ledger.SendManifest()
 end
 
 local wanted = {}
+local listed = {}
 
 Comm:RegisterHandler("GM", function(name, f)
     if not KL.db.settings.shareLedger then return end
     local mine = Ledger.Summary()
     local differs = false
+    local theirs = listed[name] or {}
+    listed[name] = theirs
     for entry in string.gmatch(f[2] or "", "[^,]+") do
         local month, count, hash = string.match(entry, "^([%d%-]+):(%d+):(%x+)$")
         if month then
+            theirs[month] = true
             local m = mine[month]
             if not m or m.hash ~= hash then
                 differs = true
@@ -180,6 +185,15 @@ Comm:RegisterHandler("GM", function(name, f)
         end)
     end
     if differs then Ledger.SendManifest() end
+    KL:Debounce("ledgerListed" .. name, MANIFEST_PARTS_WAIT, function()
+        listed[name] = nil
+        for month, info in pairs(Ledger.Summary()) do
+            if info.count > 0 and not theirs[month] then
+                Ledger.SendManifest()
+                return
+            end
+        end
+    end)
 end)
 
 local lastSent = {}

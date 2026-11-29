@@ -342,7 +342,12 @@ local function RefreshLoot(panel)
         if not Group.IsMasterLooting() then
             panel.empty:SetText("Master loot is off. Set the loot method to Master Looter to hand out drops here.")
         elseif not Group.IAmMasterLooter(Roster()) then
-            panel.empty:SetText("Only the master looter hands out loot. Rolls pop up for you, and winners are posted in group chat.")
+            local s, ml = S(), Group.MasterLooter(Roster())
+            if s and ml and not KL.SameName(s.ml, ml) then
+                panel.empty:SetText("Only the master looter hands out loot. Their rolls don't pop up for you while " .. s.ml .. " runs soft reserves.")
+            else
+                panel.empty:SetText("Only the master looter hands out loot. Rolls pop up for you, and winners are posted in group chat.")
+            end
         else
             panel.empty:SetText("Open a corpse to see its loot here.\nBlue and better use soft reserve rules; greens get Need/Greed (BoE) or go to the disenchanter (BoP).")
         end

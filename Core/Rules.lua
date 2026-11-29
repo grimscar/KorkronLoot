@@ -33,8 +33,7 @@ function Rules.Reservers(session, itemID, present)
     return out
 end
 
-function Rules.Decide(session, itemID, present)
-    local reservers = Rules.Reservers(session, itemID, present)
+local function Decision(reservers)
     if #reservers == 1 then
         return { kind = "AUTO", winner = reservers[1].name, count = reservers[1].count }
     elseif #reservers > 1 then
@@ -46,6 +45,19 @@ function Rules.Decide(session, itemID, present)
         return { kind = "SR", eligible = eligible, names = names }
     end
     return { kind = "MSOS" }
+end
+
+function Rules.Decide(session, itemID, present)
+    return Decision(Rules.Reservers(session, itemID, present))
+end
+
+function Rules.Narrow(decision, taken)
+    if decision.kind ~= "SR" then return decision end
+    local left = {}
+    for _, name in ipairs(decision.names) do
+        if not taken[name] then left[#left + 1] = { name = name, count = decision.eligible[name] } end
+    end
+    return Decision(left)
 end
 
 function Rules.CheckReserves(items, max)
@@ -66,8 +78,17 @@ end
 
 function Rules.Reroll(roll, names)
     local only = {}
-    for _, n in ipairs(names) do only[n] = true end
+    for _, n in ipairs(names) do only[n] = roll.entries[n].tier end
     return { kind = roll.kind, eligible = roll.eligible, bonus = roll.bonus, entries = {}, only = only, round = (roll.round or 1) + 1 }
+end
+
+local TIER_TEXT = { SR = "soft reserve", MS = "Main Spec", OS = "Off Spec" }
+
+local function OtherTier(roll, name, tier)
+    local tied = roll.only and roll.only[name]
+    if tied and tied ~= tier then
+        return "tied on " .. TIER_TEXT[tied] .. ", so the re-roll must be " .. TIER_TEXT[tied] .. " too"
+    end
 end
 
 function Rules.AcceptRoll(roll, name, value, min, max)
@@ -90,6 +111,8 @@ function Rules.AcceptRoll(roll, name, value, min, max)
         end
         score = value
     end
+    local why = OtherTier(roll, name, tier)
+    if why then return false, why end
     local entry = { name = name, value = value, tier = tier, score = score }
     roll.entries[name] = entry
     return true, entry
@@ -98,7 +121,10 @@ end
 function Rules.AcceptTier(roll, name, score, tier)
     if roll.entries[name] then return false, "already rolled" end
     if roll.only and not roll.only[name] then return false, "not in the tie-break" end
-    local entry = { name = name, value = score, tier = tier == "OS" and "OS" or "MS", score = score }
+    tier = tier == "OS" and "OS" or "MS"
+    local why = OtherTier(roll, name, tier)
+    if why then return false, why end
+    local entry = { name = name, value = score, tier = tier, score = score }
     roll.entries[name] = entry
     return true, entry
 end

@@ -13,6 +13,7 @@ end
 
 local CPS, BURST, OVERHEAD = 800, 2000, 25
 local MAX_MESSAGE = 255
+Comm.MAX_MESSAGE = MAX_MESSAGE
 local PRIORITIES = { "ALERT", "NORMAL", "BULK" }
 local queues = { ALERT = {}, NORMAL = {}, BULK = {} }
 local bucket = BURST

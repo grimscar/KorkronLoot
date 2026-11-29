@@ -91,14 +91,18 @@ function Drops.ManifestEntries()
 end
 
 local wanted = {}
+local listed = {}
 
 Comm:RegisterHandler("GDM", function(name, f)
     if not KL.db.settings.shareLedger then return end
     local mine = Summary()
     local differs = false
+    local theirs = listed[name] or {}
+    listed[name] = theirs
     for entry in string.gmatch(f[2] or "", "[^;]+") do
         local zone, count, hash = string.match(entry, "^(.-)~(%d+)~(%x+)$")
         if zone then
+            theirs[zone] = true
             local m = mine[zone]
             if not m or m.hash ~= hash then
                 differs = true
@@ -115,6 +119,15 @@ Comm:RegisterHandler("GDM", function(name, f)
         end)
     end
     if differs then KL.Ledger.SendManifest() end
+    KL:Debounce("dropsListed" .. name, 10, function()
+        listed[name] = nil
+        for zone, info in pairs(Summary()) do
+            if info.count > 0 and not theirs[zone] then
+                KL.Ledger.SendManifest()
+                return
+            end
+        end
+    end)
 end)
 
 local lastSent = {}

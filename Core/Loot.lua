@@ -35,6 +35,26 @@ local function TakeCarried(link)
     end
 end
 
+local function Claimed(itemID, except)
+    local names = {}
+    for _, list in ipairs({ Loot.drops, carried }) do
+        for _, drop in ipairs(list) do
+            local r = drop.result
+            if drop ~= except and drop.itemID == itemID and r and (r.how == "AUTO" or r.how == "SR") then names[r.winner] = true end
+        end
+    end
+    return names
+end
+
+local function Decide(drop, decision)
+    drop.decision = decision
+    if decision.kind == "AUTO" then
+        drop.status = "DECIDED"
+        drop.result = { winner = decision.winner, how = "AUTO" }
+        Group.Announce(string.format("%s is soft reserved by %s only, so it's theirs.", drop.link, decision.winner))
+    end
+end
+
 function Loot.Scan()
     local drops = {}
     local threshold = KL.db.settings.threshold
@@ -50,6 +70,7 @@ function Loot.Scan()
     local handling = masterLoot
         and ((ml ~= nil and KL.IsMe(ml)) or (ml == nil and Session.IsLootMaster()))
     local count, hidden = Number(GetNumLootItems and GetNumLootItems()) or 0, 0
+    Loot.drops = drops
 
     for slot = 1, count do
         local link = IsItemSlot(slot) and KL.Text(GetLootSlotLink(slot))
@@ -69,19 +90,14 @@ function Loot.Scan()
                     drop = Loot.NewGreen(link, itemID)
                 elseif not drop then
                     drop = { link = link, itemID = itemID, quality = quality }
-                    drop.decision = Rules.Decide(session, itemID, Present)
-                    if drop.decision.kind == "AUTO" then
-                        drop.status = "DECIDED"
-                        drop.result = { winner = drop.decision.winner, how = "AUTO" }
-                        Group.Announce(string.format("%s is soft reserved by %s only, so it's theirs.", link, drop.decision.winner))
-                    end
+                    local claimed = Claimed(itemID)
+                    Decide(drop, Rules.Decide(session, itemID, function(name) return Present(name) and not claimed[name] end))
                 end
                 drop.slot = slot
                 drops[#drops + 1] = drop
             end
         end
     end
-    Loot.drops = drops
     if handling then
         KL:After(0.3, Loot.AutoGive)
         if KL.db.settings.autoGreenRolls then
@@ -93,6 +109,16 @@ function Loot.Scan()
     KL:Debug("Loot window: %s slots (%s unreadable), master loot %s, handled by me %s, %s drops of quality %s+, boss %s.",
         count, hidden, tostring(masterLoot), tostring(handling), #drops, threshold, boss)
     KL:Fire("LOOT_UPDATED")
+end
+
+function Loot.Recheck(drop)
+    if drop.decision.kind ~= "SR" then return end
+    local s = KL.DB:Session()
+    local taken = Claimed(drop.itemID, drop)
+    for name, items in pairs(s and s.fulfilled or {}) do
+        if items[drop.itemID] then taken[name] = true end
+    end
+    Decide(drop, Rules.Narrow(drop.decision, taken))
 end
 
 function Loot.NewGreen(link, itemID)
@@ -203,6 +229,7 @@ KL:RegisterEvent("LOOT_CLOSED", function()
     for _, drop in ipairs(Loot.drops) do
         if drop.status then
             drop.giving = nil
+            drop.autoTried = nil
             carried[#carried + 1] = drop
         end
     end

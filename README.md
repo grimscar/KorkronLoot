@@ -85,4 +85,4 @@ Hearth-Caller and higher only: `/kl errors` `/kl errors clear` `/kl debug`
 
 ## Installing
 
-Extract the zip into `World of Warcraft\_classic_beta_\Interface\AddOns`, so you end up with an `AddOns\KorkronLoot` folder. Delete any old `KorkronLoot` folder first.
+Extract the zip into `World of Warcraft\_forever_\Interface\AddOns`, so you end up with an `AddOns\KorkronLoot` folder. Delete any old `KorkronLoot` folder first.

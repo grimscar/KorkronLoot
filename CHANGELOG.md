@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.2
+
+- **Fixed: an item could go to the winner from an earlier run.** If a run ended with an item still on a closed corpse, the next run (without a `/reload`) could hand that item to the old winner when it dropped again, whatever the new reserves said. Each run now starts fresh: Start and End clear whatever was left on closed corpses.
+- **Fixed: Enter a roll, Add 10 seconds and Cancel roll could change the wrong item.** If the roll you opened the **...** menu on had ended in the meantime (say, while you typed someone's roll in), they went to the next item's roll instead. Now they tell you that roll has ended and change nothing.
+- **Fixed: Guild Loot didn't reach guildmates who were behind.** Someone new to the addon, or who had missed whole months of runs, got nothing at login or from **Sync** until another guildmate happened to log in. Now guildmates online who have those months send them. The same goes for the shared notes of what bosses drop.
+- **Fixed: a green that couldn't be handed out wasn't tried again.** If its winner or the disenchanter was out of range while the corpse was open, reopening the corpse now hands it out.
+- **Fixed: the loot master couldn't change their own reserves once reserves were locked.** Now they can, just as they can change everyone else's.
+- **Two copies of one item: a reserve counts once.** If two drop and only one person reserved it, they get one and the other is a free roll. If two people reserved it, each gets one: whoever wins the first roll sits out the second.
+- **Big reserve rolls reach everyone.** When about 14 or more people reserved the same item, nobody got a roll window. Now everyone who reserved it does. Raiders still on an older version may miss the window then, but they can `/roll`.
+- **Award times stay right.** This Run and Guild Loot now show when each item was really handed out, also after a loading screen or if you joined the raid late.
+- **Roll windows without Start.** When nobody has clicked Start, the master looter's rolls now pop up for everyone with the addon, your roll counts, and the master looter's own roll buttons work too. If someone other than the master looter started soft reserves, your Loot tab now says the master looter's rolls won't pop up.
+- **A tie-break keeps your choice.** If you tie on Off Spec, the re-roll is Off Spec too: the roll window only offers that button, and a Main Spec roll doesn't count.
+
 ## 1.6.1
 
 - **The guild's crest**, the Kor'kron Guard's tabard emblem on crimson, now sits in the title band of every window, the same in all the Kor'kron mods. After updating, restart the game once (not just `/reload`) so the new art loads.

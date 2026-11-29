@@ -65,6 +65,13 @@ function Rolls.ForDrop(drop)
     end
 end
 
+local function RollFor(drop)
+    if not drop then return Rolls.current end
+    local cur = Rolls.ForDrop(drop)
+    if not cur then KL:Print("The roll on %s has ended.", drop.link) end
+    return cur
+end
+
 local function Find(id)
     if Rolls.current and Rolls.current.id == id then return Rolls.current end
     return Rolls.greens[id]
@@ -81,8 +88,21 @@ end
 local function Broadcast(cur)
     local names = cur.roll.only and Names(cur.roll.only) or (cur.roll.kind == "SR" and Names(cur.roll.eligible)) or {}
     local kind = cur.green and "NG" or cur.roll.kind
-    Comm:Send(table.concat({ "O", cur.id, cur.drop.itemID, kind, cur.seconds, table.concat(names, ","), Mode(), cur.tag or "" }, "^"), "ALERT")
-    Rolls.Receive(cur.id, cur.drop.itemID, kind, cur.seconds, names, Mode(), cur.tag)
+    local tier = cur.roll.only and select(2, next(cur.roll.only))
+    local head = table.concat({ "O", cur.id, cur.drop.itemID, kind, cur.seconds }, "^") .. "^"
+    local tail = "^" .. Mode() .. "^" .. (cur.tag or "") .. "^" .. (tier or "")
+    local first, rest, size = {}, {}, #head + #tail
+    for _, name in ipairs(names) do
+        local grown = size + #name + (#first > 0 and 1 or 0)
+        if #first == 0 or (#rest == 0 and grown <= Comm.MAX_MESSAGE) then
+            first[#first + 1], size = name, grown
+        else
+            rest[#rest + 1] = name
+        end
+    end
+    Comm:Send(head .. table.concat(first, ",") .. tail, "ALERT")
+    if #rest > 0 then Comm:SendList("ON^" .. cur.id .. "^", rest, ",", "ALERT") end
+    Rolls.Receive(cur.id, cur.drop.itemID, kind, cur.seconds, names, Mode(), cur.tag, tier)
 end
 
 local function Open(drop, roll, seconds, id, tag)
@@ -137,6 +157,11 @@ function Rolls.Start(drop)
         KL:Print("Finish the roll on %s first.", Rolls.current.drop.link)
         return false
     end
+    KL.Loot.Recheck(drop)
+    if drop.result then
+        KL:Fire("LOOT_UPDATED")
+        return false
+    end
     local s = KL.DB:Session()
     local seconds = KL.db.settings.rollTime
     local roll
@@ -164,7 +189,7 @@ function Rolls.StartFree(drop)
 end
 
 function Rolls.Extend(seconds, drop)
-    local cur = drop and Rolls.ForDrop(drop) or Rolls.current
+    local cur = RollFor(drop)
     if not cur then return end
     local remaining = math.max(0, cur.endsAt - GetTime())
     if cur.green then Rolls.greens[cur.id] = nil else Rolls.current = nil end
@@ -173,7 +198,7 @@ function Rolls.Extend(seconds, drop)
 end
 
 function Rolls.Cancel(drop, quiet)
-    local cur = drop and Rolls.ForDrop(drop) or Rolls.current
+    local cur = RollFor(drop)
     if not cur then return end
     if cur.green then
         Rolls.greens[cur.id] = nil
@@ -267,10 +292,7 @@ function Rolls.Next()
     if Rolls.current then return end
     while Rolls.queue[1] do
         local drop = table.remove(Rolls.queue, 1)
-        if not drop.result and drop.status ~= "ROLLING" then
-            Rolls.Start(drop)
-            return
-        end
+        if not drop.result and drop.status ~= "ROLLING" and Rolls.Start(drop) then return end
     end
 end
 
@@ -379,9 +401,9 @@ KL:RegisterEvent("CHAT_MSG_WHISPER", function(text, sender)
 end)
 
 function Rolls.Enter(name, value, tier, drop)
-    local cur = drop and Rolls.ForDrop(drop) or Rolls.current
+    local cur = RollFor(drop)
     if not cur then
-        KL:Print("No roll is running.")
+        if not drop then KL:Print("No roll is running.") end
         return false
     end
     local member = Group.Find(name)
@@ -423,7 +445,9 @@ end
 
 function Rolls.Asks()
     local list = {}
-    for _, ask in pairs(Rolls.asks) do list[#list + 1] = ask end
+    for _, ask in pairs(Rolls.asks) do
+        if Rolls.CanRoll(ask) then list[#list + 1] = ask end
+    end
     table.sort(list, function(a, b)
         if (a.kind == "NG") ~= (b.kind == "NG") then return b.kind == "NG" end
         return (a.tag or 0) < (b.tag or 0)
@@ -454,8 +478,7 @@ function Rolls.DoRoll(tier, ask)
         local r = tier == "OS" and Rules.OS or Rules.MS
         RandomRoll(r.min, r.max)
     end
-    local s = KL.DB:Session()
-    if s and KL.IsMe(s.ml) then
+    if Find(ask.id) then
         Rolls.HandleJoin(KL.PlayerName(), ask.id, tier)
     else
         Comm:Send(table.concat({ "J", ask.id, tier }, "^"), "ALERT")
@@ -463,16 +486,16 @@ function Rolls.DoRoll(tier, ask)
     Rolls.Pass(ask)
 end
 
-function Rolls.Receive(id, itemID, kind, seconds, names, mode, tag)
+function Rolls.Receive(id, itemID, kind, seconds, names, mode, tag, tier)
     if answered[id] then return end
-    local ask = { id = id, itemID = itemID, kind = kind, endsAt = GetTime() + (seconds or 20), names = names, mode = mode, tag = tonumber(tag) }
+    local ask = { id = id, itemID = itemID, kind = kind, endsAt = GetTime() + (seconds or 20), names = names, mode = mode, tag = tonumber(tag), tier = tier }
     rollItems[id] = itemID
     if kind ~= "NG" then
         for key, other in pairs(Rolls.asks) do
             if other.kind ~= "NG" then Rolls.asks[key] = nil end
         end
     end
-    Rolls.asks[id] = Rolls.CanRoll(ask) and ask or nil
+    Rolls.asks[id] = ask
     Changed()
 end
 
@@ -485,14 +508,22 @@ end
 
 local function FromLootMaster(name)
     local s = KL.DB:Session()
-    return s ~= nil and KL.SameName(s.ml, name)
+    local ml = s and s.ml or Group.MasterLooter()
+    return ml ~= nil and KL.SameName(ml, name)
 end
 
 Comm:RegisterHandler("O", function(name, f)
     if not FromLootMaster(name) then return end
     local names = {}
     for n in string.gmatch(f[6] or "", "[^,]+") do names[#names + 1] = n end
-    Rolls.Receive(f[2], tonumber(f[3]), f[4], tonumber(f[5]), names, f[7], f[8])
+    Rolls.Receive(f[2], tonumber(f[3]), f[4], tonumber(f[5]), names, f[7], f[8], f[9])
+end)
+
+Comm:RegisterHandler("ON", function(name, f)
+    local ask = Rolls.asks[f[2]]
+    if not ask or not FromLootMaster(name) then return end
+    for n in string.gmatch(f[3] or "", "[^,]+") do ask.names[#ask.names + 1] = n end
+    Changed()
 end)
 
 Comm:RegisterHandler("C", function(name, f)

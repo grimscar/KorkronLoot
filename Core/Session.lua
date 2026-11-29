@@ -65,7 +65,7 @@ local function SendAll()
     if s.lootTable then SendTable("BULK") end
     for name in pairs(s.reserves) do SendReserves(name, "BULK") end
     for i, a in ipairs(s.awards) do
-        Comm:Send(table.concat({ "W", s.id, i, a.itemID, a.winner, a.how, a.score or "" }, "^"), "BULK")
+        Comm:Send(table.concat({ "W", s.id, i, a.itemID, a.winner, a.how, a.score or "", a.time }, "^"), "BULK")
     end
 end
 
@@ -92,6 +92,7 @@ function Session.Start()
     s.max = KL.db.settings.maxReserves
     s.bonus = KL.db.settings.doubleBonus
     KL.db.session = s
+    KL.Loot.ClearCarried()
     SendState()
     Group.Announce(string.format("Soft reserves are open: pick %d items with Kor'kron Loot (/kl) or whisper me \"!sr [item]\". Reserving the same item twice gives +%d on that roll.", s.max, s.bonus), true)
     KL:Fire("SESSION_UPDATED")
@@ -153,6 +154,7 @@ function Session.End()
         Group.Announce("Soft reserves are closed. Thanks for the run!")
     end
     DB:Archive()
+    KL.Loot.ClearCarried()
     KL:Fire("SESSION_UPDATED")
     KL:After(10, function() KL.Ledger.SendManifest() end)
 end
@@ -182,7 +184,7 @@ function Session.Request(items)
         return false
     end
     if Session.IsLootMaster() then
-        local ok, reason = Session.SetReserves(KL.PlayerName(), items)
+        local ok, reason = Session.SetReserves(KL.PlayerName(), items, true)
         if not ok then KL:Print(reason) end
         return ok
     end
@@ -199,10 +201,10 @@ function Session.Request(items)
     return true
 end
 
-function Session.RecordAward(itemID, winner, how, score, index)
+function Session.RecordAward(itemID, winner, how, score, index, at)
     local s = S()
     if not s then return end
-    local award = { itemID = itemID, winner = winner, how = how, score = score, time = time() }
+    local award = { itemID = itemID, winner = winner, how = how, score = score, time = at or time() }
     index = index or (#s.awards + 1)
     s.awards[index] = award
     if how == "SR" or how == "AUTO" then
@@ -211,7 +213,7 @@ function Session.RecordAward(itemID, winner, how, score, index)
     end
     KL.Ledger.RecordSession(s, index)
     if Session.IsLootMaster() then
-        Comm:Send(table.concat({ "W", s.id, index, itemID, winner, how, score or "" }, "^"), "NORMAL")
+        Comm:Send(table.concat({ "W", s.id, index, itemID, winner, how, score or "", award.time }, "^"), "NORMAL")
     end
     KL:Fire("SESSION_UPDATED")
 end
@@ -343,6 +345,7 @@ Comm:RegisterHandler("S", function(name, f)
         if s then DB:Archive() end
         s = DB.NewSession(id, KL.NameKey(f[3]) or name)
         KL.db.session = s
+        KL.Loot.ClearCarried()
         KL:Print("%s opened soft reserves for this run. Type /kl sr to pick yours.", name)
         KL:Fire("SESSION_OPENED")
     elseif not FromLootMaster(name, id) then
@@ -376,13 +379,14 @@ Comm:RegisterHandler("W", function(name, f)
     local index, itemID, winner = tonumber(f[3]), tonumber(f[4]), KL.NameKey(f[5])
     if not index or not itemID or not winner or index > #s.awards + 50 then return end
     for i = #s.awards + 1, index - 1 do s.awards[i] = { itemID = 0, how = "?", time = 0 } end
-    Session.RecordAward(itemID, winner, f[6], tonumber(f[7]), index)
+    Session.RecordAward(itemID, winner, f[6], tonumber(f[7]), index, tonumber(f[8]))
 end)
 
 Comm:RegisterHandler("E", function(name, f)
     if not FromLootMaster(name, f[2]) then return end
     KL:Print("The loot master closed soft reserves for this run.")
     DB:Archive()
+    KL.Loot.ClearCarried()
     KL:Fire("SESSION_UPDATED")
     KL:After(10 + math.random() * 20, function() KL.Ledger.SendManifest() end)
 end)

@@ -95,8 +95,8 @@ local function Fill(frame, ask)
         frame.kind:SetText(frame.kind:GetText() .. " |cff9d9d9d(the loot master's addon rolls for you)|r")
     end
     frame.sr:SetShown(isSR)
-    frame.ms:SetShown(not isSR)
-    frame.os:SetShown(not isSR)
+    frame.ms:SetShown(not isSR and ask.tier ~= "OS")
+    frame.os:SetShown(not isSR and ask.tier ~= "MS")
     frame.timer:SetText(Rolls.Remaining(ask) .. "s")
     frame:Show()
 end
