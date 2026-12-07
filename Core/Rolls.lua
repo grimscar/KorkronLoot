@@ -184,6 +184,12 @@ function Rolls.Start(drop)
 end
 
 function Rolls.StartFree(drop)
+    local busy = Rolls.current or Rolls.ForDrop(drop)
+    if busy then
+        KL:Print("Finish the roll on %s first.", busy.drop.link)
+        return false
+    end
+    drop.result = nil
     drop.decision = { kind = "MSOS" }
     return Rolls.Start(drop)
 end
@@ -396,9 +402,7 @@ function Rolls.HandleWhisper(text, sender)
     AddRoll(cur, member.name, tier, math.random(1, 100), "(whispered)")
 end
 
-KL:RegisterEvent("CHAT_MSG_WHISPER", function(text, sender)
-    if KL.Session.IsLootMaster() then Rolls.HandleWhisper(text, sender) end
-end)
+KL:RegisterEvent("CHAT_MSG_WHISPER", Rolls.HandleWhisper)
 
 function Rolls.Enter(name, value, tier, drop)
     local cur = RollFor(drop)
@@ -504,6 +508,11 @@ function Rolls.ClosedRoll(id)
         Rolls.asks[id] = nil
         Changed()
     end
+end
+
+function Rolls.ForgetAsks()
+    wipe(Rolls.asks)
+    Changed()
 end
 
 local function FromLootMaster(name)

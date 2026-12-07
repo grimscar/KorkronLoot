@@ -23,7 +23,6 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 ## For the loot master
 
 - Set the loot method to **Master Looter** (party or raid), open Kor'kron Loot and click **Start**. Everyone in the group running the addon gets the reserve picker; people without it are told in chat to whisper you `!sr [item]`.
-- In dungeons most drops are blue or green: under Settings, set **Items handled** to Uncommon to include greens.
 - **Lock** reserves once everyone has picked. **Post list** and **Who's missing** post to raid chat.
 - Opening a corpse shows the **Loot** tab. Each drop already knows its rule, so you can:
   - click **Give** for single reserves;
@@ -55,21 +54,21 @@ Every item handed out goes into the guild loot ledger, which is kept permanently
 
 The ledger syncs at login and when a run ends; **Sync** does it on demand.
 
-## Layers
+## Consumables
 
-Forever splits each zone into layers, and you only see people on your own. The **Layers** tab (`/kl layers`) helps your party or raid end up together. It lists everyone in the group:
+The **Consumables** tab shows the potions, flasks, elixirs, food, scrolls, sharpening stones and oils, bandages, explosives and class reagents that guildmates running the addon carry, so the raid can check its supplies before the pull.
+- **By player:** everyone who shares, with their bags and, separately, their bank as of their last visit, and how fresh each list is.
+- **By item:** each consumable with the guild's total in bags and in banks, and who has the most; hover the names for everyone's counts.
+- **This raid only** shows just your party or raid. The search box finds a player or an item. **Refresh** asks guildmates who are online for their latest list.
 
-- **Looks together:** on the same layer as far as the addon can tell.
-- **Other layer:** split off from the group.
-- **Moving soon:** the game is about to move them.
-- **Other zone** and **In an instance:** layers are per zone and don't apply inside dungeons and raids, so they aren't compared.
-- **Unknown:** they don't have this version of the addon, or haven't seen an NPC yet. Your addon works out your layer from nearby NPCs, so hover over or target any NPC.
+Your own list is shared automatically. Open your bank once so it's included. Only consumables and class reagents are shared, never gear or materials. To stop, untick **Share my consumables with the guild** in Settings, and guildmates forget yours.
 
-Everyone in your zone is compared with the group leader, or with you if the leader is somewhere else. The leader gets a chat line naming anyone on another layer, and if it's you, you get one too.
+## Attendance
 
-No addon can choose a layer: only the game can move you. If you've split off, accept the game's refresh prompt when it offers one. If it doesn't, leaving and rejoining the group may help.
-
-**Move with my group automatically** (Settings, off by default while we test it) takes a move the game has waiting right away, instead of waiting out the countdown. It only does this while you're in a group, and never in combat or inside an instance. If the game blocks it, the setting turns itself off.
+While soft reserves run in a raid group, the loot master's Kor'kron Loot records the raid's attendance: everyone in the raid, with the addon or without, how long they were there and which boss kills they were there for, plus the guild members who were online but not in the raid. It's shared with the guild like the loot ledger.
+- **Does this run count?** At **Start** in a raid group (or when the group turns into a raid), the loot master is asked whether the run counts for raid attendance. Pick **Doesn't count** for extra runs, so they never count against anyone. Raiders see the answer on their window's top line.
+- The **Attendance** tab lists every run: who was in the raid, for how long and for how many bosses, and who was online but not in it. The run's loot master, and the Guild Master for any run, can switch it between **Counts** and **Doesn't count** at any time.
+- With Kor'kron Roster installed, each player's raids show on their player card and on their **Raider Card**.
 
 ## If something doesn't work
 
@@ -79,7 +78,7 @@ Inside instances, Forever's client can hide `/roll` results from addons. When th
 
 ## Commands
 
-`/kl` `/kl sr` `/kl start` `/kl lock` `/kl unlock` `/kl post` `/kl missing` `/kl end` `/kl de <name>` `/kl layers` `/kl items` `/kl minimap` `/kl help`
+`/kl` `/kl sr` `/kl start` `/kl lock` `/kl unlock` `/kl post` `/kl missing` `/kl end` `/kl de <name>` `/kl items` `/kl minimap` `/kl help`
 
 Hearth-Caller and higher only: `/kl errors` `/kl errors clear` `/kl debug`
 

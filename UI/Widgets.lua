@@ -73,10 +73,6 @@ function UI.CreateList(parent, name, rowHeight, createRow, updateRow)
         self:Layout()
     end
 
-    function list:ScrollToTop()
-        scroll:SetVerticalScroll(0)
-    end
-
     function list:Scroll(delta)
         local bar = scroll.ScrollBar or _G[scroll:GetName() .. "ScrollBar"]
         if bar then bar:SetValue(bar:GetValue() - delta * rowHeight * 3) end
@@ -278,10 +274,6 @@ function UI.ShowMenu(anchor, options, onPick, width)
     menu:SetSize((width or math.max(160, anchor:GetWidth())) + MENU_PAD * 2, #options * MENU_ROW + MENU_PAD * 2)
     menu:Show()
     menu:Raise()
-end
-
-function UI.HideMenu()
-    if menu then menu:Hide() end
 end
 
 function UI.ShowMemberMenu(anchor, title, selected, onPick)

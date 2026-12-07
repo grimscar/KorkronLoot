@@ -6,7 +6,6 @@ local GetMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 
 KL.name = ADDON_NAME
 KL.version = (GetMetadata and GetMetadata(ADDON_NAME, "Version")) or "dev"
-KL.PROTOCOL = 1
 KL.TITLE = "|cffc41f3bKor'kron|r Loot"
 
 local CHAT_TAG = "|cffc41f3bKor'kron Loot:|r "
@@ -131,10 +130,6 @@ function KL:Debounce(key, delay, fn)
     self:After(delay, function()
         if debounceTokens[key] == token then fn() end
     end)
-end
-
-function KL:CancelDebounce(key)
-    debounceTokens[key] = (debounceTokens[key] or 0) + 1
 end
 
 local throttleState = {}

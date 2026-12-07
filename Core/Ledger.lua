@@ -153,6 +153,7 @@ function Ledger.SendManifest()
         Comm:SendList("GM^", entries, ",", "BULK", "GUILD")
         local drops = KL.Drops.ManifestEntries()
         if #drops > 0 then Comm:SendList("GDM^", drops, ";", "BULK", "GUILD") end
+        Comm:SendList("GAM^", KL.Attendance.ManifestEntries(), ",", "BULK", "GUILD")
     end)
 end
 

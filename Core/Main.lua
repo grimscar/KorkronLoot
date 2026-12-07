@@ -8,11 +8,8 @@ local function GroupChanged()
     if inGroup and not wasInGroup then
         KL.Session.Ask()
     elseif not inGroup and wasInGroup then
-        if KL.DB:Session() and not KL.Session.IsLootMaster() then
-            KL.DB:Archive()
-            KL.Rolls.incoming = nil
-            KL:Fire("INCOMING_ROLL")
-        end
+        if KL.DB:Session() and not KL.Session.IsLootMaster() then KL.DB:Archive() end
+        KL.Rolls.ForgetAsks()
     end
     wasInGroup = inGroup
     KL:Fire("SESSION_UPDATED")

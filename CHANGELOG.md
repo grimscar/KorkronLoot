@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.7.0
+
+- **New: raid attendance.** While soft reserves run in a raid group, the loot master's Kor'kron Loot notes who's in the raid (everyone, with the addon or without), for how long, and which boss kills they were there for. It also notes which guild members were online but not in the raid. The guild gets a copy while the run goes on, and guildmates who log in later catch up.
+  - **Does this run count?** When the loot master clicks **Start** in a raid group (or the group turns into a raid), Kor'kron Loot asks whether the run counts for raid attendance. **Doesn't count** is for extra runs, so they never count against anyone. Raiders see the answer on their window's top line.
+  - **New Attendance tab:** every recorded run, with who was in the raid, for how long and for how many bosses (guests marked), and who was online in the guild but not in the raid. The run's loot master, and the Guild Master for any run, can switch a run between **Counts** and **Doesn't count** there at any time.
+  - Kor'kron Roster shows each player's raids on their player card and on the new Raider Card.
+- **New Consumables tab: what everyone carries for raids.** See the potions, flasks, elixirs, food, scrolls, sharpening stones and oils, bandages, explosives and class reagents your guildmates carry, so the raid can check its supplies before the pull.
+  - **By player** lists everyone who shares, with what's in their bags and, separately, in their bank (as of their last bank visit), and how fresh each list is.
+  - **By item** shows each consumable with how many the guild has in bags and in banks, and who has the most. Hover the names to see everyone's counts.
+  - **This raid only** narrows it to your party or raid, and the search box finds a player or an item.
+  - **Refresh** asks guildmates who are online for their latest list (once every 2 minutes).
+- **Your own consumables are shared with the guild automatically:** your bags, and your bank as of your last visit (open your bank once so it's included). Only consumables and class reagents are shared, never gear or materials. To stop, untick **Share my consumables with the guild** in Settings, and guildmates forget yours.
+- Lists update when they change (at most every 2 minutes) and when someone logs in or opens the tab. Guildmates who are offline still show their last list, with how old it is.
+- **Removed the Layers tab**, `/kl layers` and the **Move with my group automatically** setting. The addon no longer reads or shares which layer you're on.
+- The window is a little wider to fit the new tabs.
+- **Fixed: whispered Need/Greed was ignored** when nobody had clicked Start, or when someone other than the master looter had. Raiders without the addon can now whisper "need 1" / "greed 1" as the roll announcement says.
+- **Fixed: Free roll could wipe an item's result.** Choosing **...** > **Free roll** while another item was rolling cleared this item's winner (a reserved item turned into a free roll) even though no roll started. Now it tells you to finish the running roll first and changes nothing. It also no longer starts a second roll on a green that is still rolling Need/Greed.
+- **Fixed: roll windows stayed open after you left the group.** They now close when you leave.
+- **Fixed:** items left on a closed corpse now say "(corpse closed)" on the Loot tab, and green roll countdowns there tick down instead of standing still.
+
 ## 1.6.2
 
 - **Fixed: an item could go to the winner from an earlier run.** If a run ended with an item still on a closed corpse, the next run (without a `/reload`) could hand that item to the old winner when it dropped again, whatever the new reserves said. Each run now starts fresh: Start and End clear whatever was left on closed corpses.

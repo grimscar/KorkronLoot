@@ -228,6 +228,7 @@ KL:RegisterEvent("LOOT_CLOSED", function()
     Loot.open = false
     for _, drop in ipairs(Loot.drops) do
         if drop.status then
+            drop.slot = nil
             drop.giving = nil
             drop.autoTried = nil
             carried[#carried + 1] = drop

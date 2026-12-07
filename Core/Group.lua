@@ -52,12 +52,12 @@ function Group.Members()
     local list = {}
     if Group.InRaid() then
         for i = 1, (GetNumGroupMembers() or 0) do
-            local raw, rank, _, _, _, class, _, online, _, _, isML = GetRaidRosterInfo(i)
+            local raw, rank, _, _, _, class, zone, online, _, _, isML = GetRaidRosterInfo(i)
             local name = KL.NameKey(raw)
             if name then
                 local unit = "raid" .. i
                 if Flag(UnitIsUnit and UnitIsUnit(unit, "player")) then KL.LearnPlayerName(name) end
-                list[#list + 1] = { name = name, class = KL.Text(class), online = Flag(online), rank = Plain(rank) or 0, isML = Flag(isML), unit = unit }
+                list[#list + 1] = { name = name, class = KL.Text(class), online = Flag(online), rank = Plain(rank) or 0, isML = Flag(isML), unit = unit, zone = KL.Text(zone) }
             end
         end
     elseif Group.InGroup() then

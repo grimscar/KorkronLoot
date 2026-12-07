@@ -83,6 +83,36 @@ function Comm:SendList(head, entries, sep, prio, channel)
     if msg ~= head or not sent then self:Send(msg, prio, channel) end
 end
 
+local PART = 180
+
+function Comm:SendParts(head, text, prio, channel)
+    local n = math.max(1, math.ceil(#text / PART))
+    for i = 1, n do
+        self:Send(table.concat({ head, i, n, string.sub(text, (i - 1) * PART + 1, i * PART) }, "^"), prio, channel)
+    end
+end
+
+function Comm.Assembler(keepFor)
+    local pending = {}
+    return function(key, i, n, chunk)
+        local clock = GetTime()
+        for k, p in pairs(pending) do
+            if clock - p.time > keepFor then pending[k] = nil end
+        end
+        local p = pending[key]
+        if not p or p.n ~= n then
+            p = { n = n, got = 0, chunks = {} }
+            pending[key] = p
+        end
+        p.time = clock
+        if p.chunks[i] then return nil end
+        p.chunks[i], p.got = chunk, p.got + 1
+        if p.got < n then return nil end
+        pending[key] = nil
+        return table.concat(p.chunks, "", 1, n)
+    end
+end
+
 local handlers = {}
 local GROUP_CHANNELS = { RAID = true, PARTY = true, INSTANCE_CHAT = true }
 

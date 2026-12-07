@@ -7,10 +7,6 @@ local Comm, Group, Rules, DB = KL.Comm, KL.Group, KL.Rules, KL.DB
 
 local function S() return DB:Session() end
 
-function Session.Active()
-    return S() ~= nil
-end
-
 function Session.IsLootMaster()
     local s = S()
     return s ~= nil and KL.IsMe(s.ml)
@@ -40,8 +36,10 @@ end
 
 local function SendState(prio)
     local s = S()
-    Comm:Send(table.concat({ "S", s.id, s.ml, s.max, s.bonus, s.locked and 1 or 0, s.zone or "", KL.version }, "^"), prio or "ALERT")
+    local counts = (s.counts == true and "1") or (s.counts == false and "0") or ""
+    Comm:Send(table.concat({ "S", s.id, s.ml, s.max, s.bonus, s.locked and 1 or 0, s.zone or "", KL.version, counts }, "^"), prio or "ALERT")
 end
+Session.SendState = SendState
 
 local function SendReserves(name, prio)
     local s = S()
@@ -96,6 +94,7 @@ function Session.Start()
     SendState()
     Group.Announce(string.format("Soft reserves are open: pick %d items with Kor'kron Loot (/kl) or whisper me \"!sr [item]\". Reserving the same item twice gives +%d on that roll.", s.max, s.bonus), true)
     KL:Fire("SESSION_UPDATED")
+    KL.Attendance.Sample()
     if KL.db.settings.greens == "ROLL" and Group.IsMasterLooting() then
         local current = Group.LootThreshold()
         if current and current > 2 then
@@ -152,6 +151,7 @@ function Session.End()
     if Session.IsLootMaster() then
         Comm:Send("E^" .. s.id, "ALERT")
         Group.Announce("Soft reserves are closed. Thanks for the run!")
+        KL.Attendance.Finish(s)
     end
     DB:Archive()
     KL.Loot.ClearCarried()
@@ -355,6 +355,7 @@ Comm:RegisterHandler("S", function(name, f)
     s.bonus = tonumber(f[5]) or s.bonus
     s.locked = f[6] == "1"
     s.zone = (f[7] ~= "" and f[7]) or s.zone
+    if f[9] == "1" then s.counts = true elseif f[9] == "0" then s.counts = false else s.counts = nil end
     if f[8] and KL.CompareVersions(f[8], KL.version) > 0 and not Session.newerNoticed then
         Session.newerNoticed = true
         KL:Print("A newer version (%s) is in use by the loot master.", f[8])

@@ -6,9 +6,10 @@ UI.Main = Main
 
 local Session, Group, Rolls, Loot, Rules = KL.Session, KL.Group, KL.Rolls, KL.Loot, KL.Rules
 
-local WIDTH, HEIGHT = 840, 528
+local WIDTH, HEIGHT = 930, 528
+local TAB_WIDTH = 74
 local TOP = Style.TOP
-local frame
+local frame, shownTab
 local tabButtons = {}
 local panels = {}
 
@@ -223,7 +224,6 @@ local function CreateLootRow(list)
             elseif opt.value == "DE" then
                 Loot.Disenchant(drop)
             elseif opt.value == "FREE" then
-                drop.result = nil
                 Rolls.StartFree(drop)
             elseif opt.value == "ENTER" then
                 UI.ShowMemberMenu(self, "Whose roll?", nil, function(name)
@@ -509,7 +509,9 @@ local function BuildSettings(panel)
     Check("Start rolls with a raid warning", "raidWarning", "Raids only; needs raid leader or assistant. Parties use party chat.")
     Check("Show soft reserves on item tooltips", "tooltips")
     Check("Share the loot ledger with the guild", "shareLedger", "Swap loot history with guildmates so everyone has every run, even ones they missed.")
-    Check("Move with my group automatically", "layerAutoMove", "When you're in a group and the game has a layer move waiting for you, take it right away instead of waiting out the countdown. Never in combat or inside an instance. Still being tested: if the game blocks it, this turns itself off.")
+    Check("Share my consumables with the guild", "shareConsumables",
+        "Guildmates running Kor'kron Loot see the potions, flasks, food and class reagents in your bags, and in your bank as of your last visit, on their Consumables tab. Turn off to stop, and guildmates forget yours.",
+        function() KL.Consumables.SetSharing(KL.db.settings.shareConsumables) end)
     Check("Hide the minimap button", "minimapHidden", nil, function()
         KL.db.settings.minimap.hide = KL.db.settings.minimapHidden
         UI.MinimapButton:Update()
@@ -791,66 +793,6 @@ local function RefreshTrades(panel)
     panel.status:SetText(string.format("You have %d item(s) with a trade timer.", #KL.Trades.mine))
 end
 
-local layerList
-
-local function CreateLayerRow(list)
-    local row = CreateFrame("Frame", nil, list)
-    row.name = UI.Text(row)
-    row.name:SetPoint("LEFT", 6, 0)
-    row.name:SetWidth(280)
-    row.status = UI.Text(row)
-    row.status:SetPoint("LEFT", 292, 0)
-    row.status:SetWidth(110)
-    row.note = UI.Text(row)
-    row.note:SetPoint("LEFT", 408, 0)
-    row.note:SetPoint("RIGHT", -4, 0)
-    return row
-end
-
-local function UpdateLayerRow(row, r)
-    local name = KL.ColorName(r.name, r.class)
-    if r.leader then name = name .. " |cffffd100(leader)|r" end
-    if KL.IsMe(r.name) then name = name .. " |cff40ff40(you)|r" end
-    row.name:SetText(name)
-    row.status:SetText(KL.Layers.STATUS[r.status].label)
-    row.note:SetText(r.note and ("|cff9d9d9d" .. r.note .. "|r") or "")
-end
-
-local function BuildLayers(panel)
-    panel.caption = UI.Text(panel, "KorkronLootFontHighlightSmall", true)
-    panel.caption:SetPoint("TOPLEFT", 6, 0)
-    panel.caption:SetPoint("RIGHT", -6, 0)
-    panel.caption:SetText("Who in your group is on the same layer, for people in your zone. Each raider's addon reads their layer from nearby NPCs, so raiders without Kor'kron Loot show as Unknown. "
-        .. "Only the game can move someone to another layer.")
-    layerList = UI.CreateList(panel, "KorkronLootLayerList", 24, CreateLayerRow, UpdateLayerRow)
-    layerList:SetPoint("TOPLEFT", 0, -34)
-    layerList:SetPoint("BOTTOMRIGHT", 0, 18)
-    panel.empty = UI.Text(panel, "KorkronLootFontDisable", true)
-    panel.empty:SetPoint("CENTER")
-    panel.empty:SetWidth(460)
-    panel.empty:SetJustifyH("CENTER")
-    panel.empty:SetText("Join a party or raid to see who's on your layer.")
-    panel.status = UI.Text(panel, "KorkronLootFontDisableSmall")
-    panel.status:SetPoint("BOTTOMLEFT", 4, 2)
-end
-
-local function RefreshLayers(panel)
-    local rows = KL.Layers.Rows(Roster())
-    layerList:SetItems(rows)
-    panel.empty:SetShown(#rows == 0)
-    local split = 0
-    for _, r in ipairs(rows) do
-        if r.status == "split" then split = split + 1 end
-    end
-    if split > 0 then
-        panel.status:SetText(string.format("%d on another layer. They can accept the game's refresh prompt; if there isn't one, leaving and rejoining the group may help.", split))
-    elseif not KL.Layers.mine.server and not KL.Layers.mine.instance then
-        panel.status:SetText("Hover over or target any NPC so the addon can read your layer.")
-    else
-        panel.status:SetText("")
-    end
-end
-
 function Main:ShowLootTableMenu(anchor)
     KL.LootTables.Load(function(hasAtlas)
         local options = { { header = "Loot table for this run" } }
@@ -896,8 +838,9 @@ local TABS = {
     { id = "LOOT", label = "Loot", build = BuildLoot, refresh = RefreshLoot },
     { id = "HISTORY", label = "This Run", build = BuildHistory, refresh = RefreshHistory },
     { id = "TRADES", label = "Trades", build = BuildTrades, refresh = RefreshTrades },
-    { id = "LAYERS", label = "Layers", build = BuildLayers, refresh = RefreshLayers },
+    { id = "CONSUMABLES", label = "Consumables", width = 84, build = UI.Consumables.Build, refresh = UI.Consumables.Refresh, open = UI.Consumables.Open },
     { id = "GUILD", label = "Guild Loot", build = BuildGuild, refresh = RefreshGuild },
+    { id = "ATTENDANCE", label = "Attendance", width = 84, build = UI.Attendance.Build, refresh = UI.Attendance.Refresh },
     { id = "SETTINGS", label = "Settings", build = BuildSettings, refresh = RefreshSettings },
 }
 
@@ -915,9 +858,11 @@ local function StatusText()
     end
     local count = 0
     for _ in pairs(s.reserves) do count = count + 1 end
-    return string.format("%s  |  Loot master: %s  |  %d raiders reserved  |  %s",
+    local attendance = (s.counts == true and "  |  |cff40ff40Counts for attendance|r")
+        or (s.counts == false and "  |  |cff9d9d9dDoesn't count for attendance|r") or ""
+    return string.format("%s  |  Loot master: %s  |  %d raiders reserved  |  %s%s",
         s.instance or s.zone or "Group", KL.ColorName(s.ml, ClassOf(s.ml)), count,
-        s.locked and "|cffff6060Reserves locked|r" or "|cff40ff40Reserves open|r")
+        s.locked and "|cffff6060Reserves locked|r" or "|cff40ff40Reserves open|r", attendance)
 end
 
 function Main:Refresh()
@@ -942,6 +887,8 @@ function Main:Refresh()
     frame.post:SetShown(ml and tab.id == "RESERVES")
     frame.missing:SetShown(ml and tab.id == "RESERVES")
 
+    if tab.open and shownTab ~= tab.id then tab.open(panels[tab.id]) end
+    shownTab = tab.id
     tab.refresh(panels[tab.id])
 end
 
@@ -955,7 +902,7 @@ local function Build()
 
     local prev
     for _, tab in ipairs(TABS) do
-        local btn = UI.Button(frame, tab.label, 74, function() Main:SelectTab(tab.id) end)
+        local btn = UI.Button(frame, tab.label, tab.width or TAB_WIDTH, function() Main:SelectTab(tab.id) end)
         if prev then
             btn:SetPoint("LEFT", prev, "RIGHT", 4, 0)
         else
@@ -1005,12 +952,13 @@ local function Build()
     version:SetText("v" .. KL.version)
 
     frame:SetScript("OnShow", function() Main:Refresh() end)
+    frame:SetScript("OnHide", function() shownTab = nil end)
     local elapsed = 0
     frame:SetScript("OnUpdate", function(_, e)
         elapsed = elapsed + e
         if elapsed < 1 then return end
         elapsed = 0
-        if (Rolls.current and CurrentTab().id == "LOOT") or CurrentTab().id == "TRADES" then Main:Refresh() end
+        if ((Rolls.current or next(Rolls.greens)) and CurrentTab().id == "LOOT") or CurrentTab().id == "TRADES" then Main:Refresh() end
     end)
 
     local function EnterRoll(popup, data)
@@ -1055,16 +1003,13 @@ function Main:Toggle(tabId)
     end
 end
 
-function Main:IsShown()
-    return frame and frame:IsShown()
-end
-
 KL:On("SESSION_UPDATED", RequestRefresh)
 KL:On("ROLL_UPDATED", RequestRefresh)
 KL:On("ITEMS_UPDATED", RequestRefresh)
 KL:On("LEDGER_UPDATED", RequestRefresh)
 KL:On("TRADES_UPDATED", RequestRefresh)
-KL:On("LAYERS_UPDATED", RequestRefresh)
+KL:On("CONSUMABLES_UPDATED", RequestRefresh)
+KL:On("ATTENDANCE_UPDATED", RequestRefresh)
 KL:On("LOOT_UPDATED", function()
     if Loot.open and #Loot.drops > 0 then
         Main:Show("LOOT")

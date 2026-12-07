@@ -9,7 +9,6 @@ local HELP = {
     "/kl missing - post who hasn't reserved yet",
     "/kl end - close soft reserves for this run",
     "/kl de <name> - set the disenchanter",
-    "/kl layers - see who in your group is on your layer",
     "/kl items - build the item search list",
     "/kl minimap - show or hide the minimap button",
     "Raiders without the addon whisper the loot master: !sr [item]",
@@ -56,8 +55,6 @@ local function Run(input)
         KL.db.settings.disenchanter = rest ~= "" and KL.NameKey(rest) or nil
         KL:Print("Disenchanter: %s", KL.db.settings.disenchanter or "none")
         KL:Fire("LOOT_UPDATED")
-    elseif cmd == "layers" then
-        UI.Main:Show("LAYERS")
     elseif cmd == "items" then
         KL.Items.BuildIndex()
     elseif cmd == "minimap" then

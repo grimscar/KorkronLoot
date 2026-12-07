@@ -22,6 +22,7 @@ local DEFAULTS = {
     raidWarning = true,
     disenchanter = nil,
     shareLedger = true,
+    shareConsumables = true,
     tab = "RESERVES",
 }
 
@@ -55,6 +56,8 @@ function DB:Init()
     db.items = db.items or {}
     db.items.names = db.items.names or {}
     db.ledger = db.ledger or {}
+    db.consumables = db.consumables or {}
+    db.myBanks = db.myBanks or {}
     if not db.drops then
         db.drops = {}
         for zone, items in pairs(db.zoneLoot) do
