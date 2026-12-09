@@ -3,7 +3,7 @@ local _, KL = ...
 local HELP = {
     "/kl - open the loot window",
     "/kl sr - pick your soft reserves",
-    "/kl start - open soft reserves for this dungeon or raid (leader, assistant or master looter)",
+    "/kl start - start the run: soft reserves, or master loot when they're off in Settings (leader, assistant or master looter)",
     "/kl lock | unlock - stop or allow reserve changes",
     "/kl post - post every reserve to group chat",
     "/kl missing - post who hasn't reserved yet",

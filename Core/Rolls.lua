@@ -117,6 +117,7 @@ local function Open(drop, roll, seconds, id, tag)
         Rolls.current = cur
     end
     drop.status = "ROLLING"
+    drop.roll = roll
     Broadcast(cur)
     if not cur.green and seconds > 6 then
         KL:After(seconds - 5, function()
@@ -240,7 +241,12 @@ function Rolls.Conclude(cur)
     if result.winner then
         local e = result.winner
         local how = roll.kind == "SR" and "SR" or e.tier
-        Group.Announce(string.format("%s wins %s (%s %s).", e.name, drop.link, how == "SR" and "soft reserve" or TierName(drop, how), Rules.Describe(e)), not cur.green)
+        local tierText = how == "SR" and "soft reserve" or TierName(drop, how)
+        if KL.Session.NoReserves() and not cur.green then
+            Group.Announce(string.format("Highest roll on %s: %s (%s %s).", drop.link, e.name, tierText, Rules.Describe(e)), true)
+        else
+            Group.Announce(string.format("%s wins %s (%s %s).", e.name, drop.link, tierText, Rules.Describe(e)), not cur.green)
+        end
         Settle(cur, e.name, how, e.score)
     elseif result.tie then
         local best = Rules.Ranked(roll)[1]

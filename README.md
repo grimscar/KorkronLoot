@@ -12,6 +12,8 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
    - **Nobody rolls:** it goes to the disenchanter.
 3. Ties re-roll between the tied players. Once you win a reserved item, that reserve is used up.
 
+**Master loot runs** (for raids whose loot nobody knows yet): nobody reserves. The loot master asks for rolls on each item, **Main Spec** (`/roll`) or **Off Spec** (`/roll 99`), and gives it to the player they pick.
+
 ## For raiders
 
 - When soft reserves open, a picker pops up. You can also use `/kl sr` or right-click the minimap button.
@@ -28,6 +30,8 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
   - click **Give** for single reserves;
   - click **SR roll** or **Start roll**, then **Give** to the winner;
   - use the **...** button to hand an item to anyone, disenchant it, or start a free roll instead. During a roll it also has **Enter a roll**, for rolls you read in chat that the addon couldn't (e.g. from someone without the addon).
+- The **Rolls** list next to the items shows every roll on an item as it comes in, highest first, with Main Spec before Off Spec, and a **Give** button next to each player. Click an item to see its rolls.
+- **Master loot runs:** set **Soft reserves** to **Off: master loot** in Settings before you click **Start**. Nobody reserves; click **Request rolls** next to an item, watch the Rolls list, then **Give** it to the player you pick. Turn soft reserves back on for runs with reserves.
 - Choose the **disenchanter** at the bottom of the Loot tab.
 - **Greens:** blue and better use soft reserves; greens go to the master looter too.
   - When you open a corpse, BoP greens go to the disenchanter and BoE greens start a Need/Greed roll on their own. You can close the corpse and keep killing.
@@ -39,7 +43,7 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 - The **Trades** tab lists every item that can still be traded, who holds it and how long is left. This works for raiders running the addon, and only if the game gives a trade window.
 - When you click Start inside a dungeon or raid, its **loot table** is picked for you, if you have AtlasLoot installed. Raiders don't need AtlasLoot themselves. Use **Loot table** to choose another instance, for example when you start outside the entrance.
 - **This Run** lists everything handed out. **End** closes the session.
-- **Settings:** roll timers (type a number or use − / +, any time), double-reserve bonus, which quality uses soft reserves, what happens to greens, chat announcements, and **Build item search**. That button teaches the addon every classic item name; it takes a couple of minutes and only needs doing once.
+- **Settings:** soft reserves on or off (master loot), roll timers (type a number or use − / +, any time), double-reserve bonus, which quality uses soft reserves, what happens to greens, chat announcements, and **Build item search**. That button teaches the addon every classic item name; it takes a couple of minutes and only needs doing once.
 
 ## New Forever dungeons
 
@@ -65,7 +69,7 @@ Your own list is shared automatically. Open your bank once so it's included. Onl
 
 ## Attendance
 
-While soft reserves run in a raid group, the loot master's Kor'kron Loot records the raid's attendance: everyone in the raid, with the addon or without, how long they were there and which boss kills they were there for, plus the guild members who were online but not in the raid. It's shared with the guild like the loot ledger.
+While a run is going in a raid group (soft reserves or master loot), the loot master's Kor'kron Loot records the raid's attendance: everyone in the raid, with the addon or without, how long they were there and which boss kills they were there for, plus the guild members who were online but not in the raid. It's shared with the guild like the loot ledger.
 - **Does this run count?** At **Start** in a raid group (or when the group turns into a raid), the loot master is asked whether the run counts for raid attendance. Pick **Doesn't count** for extra runs, so they never count against anyone. Raiders see the answer on their window's top line.
 - The **Attendance** tab lists every run: who was in the raid, for how long and for how many bosses, and who was online but not in it. The run's loot master, and the Guild Master for any run, can switch it between **Counts** and **Doesn't count** at any time.
 - With Kor'kron Roster installed, each player's raids show on their player card and on their **Raider Card**.

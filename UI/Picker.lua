@@ -251,6 +251,10 @@ function Picker:Save()
 end
 
 function Picker:Open(name)
+    if Session.NoReserves() then
+        KL:Print(Session.NO_RESERVES)
+        return
+    end
     if not frame then Build() end
     target = name and KL.NameKey(name) or nil
     if target and KL.IsMe(target) then target = nil end

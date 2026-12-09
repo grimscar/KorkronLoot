@@ -140,11 +140,15 @@ local function BuildReserves(panel)
 end
 
 local function RefreshReserves(panel)
-    local rows = ReserveRows()
+    local noReserves = Session.NoReserves()
+    local rows = noReserves and {} or ReserveRows()
     reserveList:SetItems(rows)
     if not S() then
         panel.empty:SetText(Group.InGroup() and "No soft reserves are running.\nThe group leader or master looter can start them with \"Start\"."
             or "Join a party or raid to soft reserve.\nYou can also click \"Start\" on your own to try things out.")
+        panel.empty:Show()
+    elseif noReserves then
+        panel.empty:SetText(Session.NO_RESERVES)
         panel.empty:Show()
     else
         panel.empty:SetShown(#rows == 0)
@@ -152,7 +156,8 @@ local function RefreshReserves(panel)
     end
 end
 
-local lootList
+local lootList, rollList
+local shownDrop, lastRolling
 
 local function DecisionText(drop)
     local d = drop.decision
@@ -164,7 +169,9 @@ local function DecisionText(drop)
             return "|cffaaaaaa" .. why .. (de and (" (" .. de .. ")") or "") .. "|r"
         end
         local label = drop.green and Rolls.TierName(drop, r.how) or (Loot.HOW_TEXT[r.how] or r.how)
-        return string.format("|cff40ff40%s|r  %s%s", r.winner or "?", label, r.score and (" " .. r.score) or "")
+        local who = string.format("|cff40ff40%s|r", r.winner or "?")
+        if Session.NoReserves() and not drop.green then who = "Highest: " .. who end
+        return string.format("%s  %s%s", who, label, r.score and (" " .. r.score) or "")
     end
     if drop.status == "ROLLING" then
         local cur = Rolls.ForDrop(drop)
@@ -180,12 +187,23 @@ local function DecisionText(drop)
         return "Reserved: " .. table.concat(names, ", ")
     end
     if drop.green then return "|cff1eff00Green|r |cffaaaaaa(BoE): Need/Greed roll|r" end
-    return "|cffaaaaaaNot reserved: MS > OS roll|r"
+    return Session.NoReserves() and "|cffaaaaaaMaster loot: MS > OS roll|r" or "|cffaaaaaaNot reserved: MS > OS roll|r"
+end
+
+local function Select(drop)
+    shownDrop = drop
+    Main:Refresh()
 end
 
 local function CreateLootRow(list)
     local row = CreateFrame("Frame", nil, list)
-    row.item = UI.ItemCell(row, 24)
+    row.mark = row:CreateTexture(nil, "BORDER")
+    row.mark:SetAllPoints()
+    local gold = Style.COLOR.gold
+    row.mark:SetColorTexture(gold[1], gold[2], gold[3], 0.15)
+    row:EnableMouse(true)
+    row:SetScript("OnMouseUp", function(self) KL.Safe(Select, self.data) end)
+    row.item = UI.ItemCell(row, 24, function() Select(row.data) end)
     row.item:SetPoint("LEFT", 2, 0)
     row.item:SetWidth(230)
     row.info = UI.Text(row)
@@ -193,6 +211,7 @@ local function CreateLootRow(list)
     row.info:SetWidth(220)
     row.action = UI.Button(row, "", 110, function(self)
         local drop = row.data
+        shownDrop = drop
         if drop.result then
             Loot.Award(drop)
         elseif drop.status == "ROLLING" then
@@ -242,6 +261,7 @@ end
 
 local function UpdateLootRow(row, drop)
     row.data = drop
+    row.mark:SetShown(drop == shownDrop)
     row.item:SetItem(drop.itemID, drop.slot and "" or " |cff808080(corpse closed)|r")
     row.info:SetText(DecisionText(drop))
     local label
@@ -249,8 +269,12 @@ local function UpdateLootRow(row, drop)
         label = drop.result.how == "DE" and "Disenchant" or "Give"
     elseif drop.status == "ROLLING" then
         label = "Stop roll"
+    elseif drop.decision.kind == "SR" then
+        label = "SR roll"
+    elseif drop.green then
+        label = "Need/Greed"
     else
-        label = drop.decision.kind == "SR" and "SR roll" or (drop.green and "Need/Greed" or "Start roll")
+        label = Session.NoReserves() and "Request rolls" or "Start roll"
     end
     row.action:SetText(label)
     local busy = not drop.green and Rolls.current and Rolls.current.drop ~= drop and not drop.result
@@ -268,16 +292,78 @@ local function LootItems()
     return items
 end
 
+local function ShownDrop(items)
+    local rolling = Rolls.current and Rolls.current.drop
+    if rolling and rolling ~= lastRolling then shownDrop = rolling end
+    lastRolling = rolling
+    for _, d in ipairs(items) do
+        if d == shownDrop then return d end
+    end
+    for _, d in ipairs(items) do
+        if d.roll then return d end
+    end
+end
+
+local function CreateRollRow(list)
+    local row = CreateFrame("Frame", nil, list)
+    row.name = UI.Text(row)
+    row.name:SetPoint("LEFT", 4, 0)
+    row.name:SetWidth(92)
+    row.roll = UI.Text(row)
+    row.roll:SetPoint("LEFT", 98, 0)
+    row.roll:SetWidth(84)
+    row.give = UI.Button(row, "Give", 44, function()
+        local e = row.data
+        Loot.Give(rollList.drop, e.name, e.tier, e.score)
+    end)
+    row.give:SetPoint("LEFT", 184, 0)
+    return row
+end
+
+local function UpdateRollRow(row, e)
+    row.data = e
+    row.name:SetText(KL.ColorName(e.name, ClassOf(e.name)))
+    row.roll:SetText(Rolls.TierName(rollList.drop, e.tier) .. " " .. Rules.Describe(e))
+    row.give:SetEnabled(rollList.canGive)
+end
+
+local function RefreshRolls(panel, drop, handling)
+    rollList.drop = drop
+    rollList.canGive = handling and Loot.open and drop ~= nil and drop.slot ~= nil
+    local standings = drop and Rules.Standings(drop.roll) or {}
+    rollList:SetItems(standings)
+    local cur = drop and Rolls.ForDrop(drop)
+    if not drop then
+        panel.rollHead:SetText("Rolls")
+        panel.rollEmpty:SetText("Click an item to see its rolls here.")
+    else
+        local state = (cur and string.format(" |cffffd100(%ds)|r", Rolls.Remaining(cur)))
+            or (drop.roll and drop.roll.only and " |cffaaaaaa(tie-break)|r") or ""
+        panel.rollHead:SetText("Rolls on " .. drop.link .. state)
+        panel.rollEmpty:SetText(cur and "Waiting for rolls..." or "No rolls on this item yet.")
+    end
+    panel.rollEmpty:SetShown(#standings == 0)
+end
+
 local function BuildLoot(panel)
     lootList = UI.CreateList(panel, "KorkronLootDropList", 28, CreateLootRow, UpdateLootRow)
     lootList:SetPoint("TOPLEFT", 0, 0)
-    lootList:SetPoint("BOTTOMRIGHT", 0, 64)
+    lootList:SetPoint("BOTTOMRIGHT", -256, 32)
 
-    panel.rolls = UI.Text(panel, "KorkronLootFontHighlightSmall", true)
-    panel.rolls:SetPoint("BOTTOMLEFT", 4, 28)
-    panel.rolls:SetPoint("RIGHT", -4, 0)
-    panel.rolls:SetHeight(32)
-    panel.rolls:SetJustifyV("TOP")
+    panel.rollPane = CreateFrame("Frame", nil, panel)
+    panel.rollPane:SetPoint("TOPLEFT", lootList, "TOPRIGHT", 4, 0)
+    panel.rollPane:SetPoint("BOTTOMRIGHT", 0, 32)
+    panel.rollHead = UI.Text(panel.rollPane, "KorkronLootFontNormalSmall", true)
+    panel.rollHead:SetPoint("TOPLEFT", 4, 0)
+    panel.rollHead:SetPoint("RIGHT", -4, 0)
+    panel.rollHead:SetHeight(28)
+    panel.rollHead:SetJustifyV("TOP")
+    rollList = UI.CreateList(panel.rollPane, "KorkronLootRollList", 24, CreateRollRow, UpdateRollRow)
+    rollList:SetPoint("TOPLEFT", 0, -32)
+    rollList:SetPoint("BOTTOMRIGHT", 0, 0)
+    panel.rollEmpty = UI.Text(panel.rollPane, "KorkronLootFontDisableSmall", true)
+    panel.rollEmpty:SetPoint("TOPLEFT", 4, -40)
+    panel.rollEmpty:SetPoint("RIGHT", -4, 0)
 
     panel.deLabel = UI.Text(panel, "KorkronLootFontNormalSmall")
     panel.deLabel:SetPoint("BOTTOMLEFT", 4, 6)
@@ -312,9 +398,13 @@ end
 
 local function RefreshLoot(panel)
     local items = LootItems()
-    lootList:SetItems(items)
-    panel.de:SetText(KL.db.settings.disenchanter or "|cff808080choose...|r")
     local handling = Group.IsMasterLooting() and (Group.IAmMasterLooter(Roster()) or Session.IsLootMaster())
+    local drop = ShownDrop(items)
+    shownDrop = drop
+    lootList:SetItems(items)
+    panel.rollPane:SetShown(#items > 0)
+    if #items > 0 then RefreshRolls(panel, drop, handling) end
+    panel.de:SetText(KL.db.settings.disenchanter or "|cff808080choose...|r")
     panel.rollAll:SetShown(handling and #items > 0)
     local threshold = Group.LootThreshold()
     local blocked = handling and KL.db.settings.greens == "ROLL" and threshold and threshold > 2
@@ -322,19 +412,6 @@ local function RefreshLoot(panel)
     panel.fixThreshold:SetShown((blocked and Group.IAmLeader()) and true or false)
     if blocked then panel.warn:SetText("|cffff6060The game's loot threshold skips greens.|r") end
     if Rolls.Queued() > 0 then panel.rollAll:SetText("Rolling (" .. Rolls.Queued() .. " left)") else panel.rollAll:SetText("Roll all") end
-
-    local cur = Rolls.current
-    if cur then
-        local parts = {}
-        for i, e in ipairs(Rules.Ranked(cur.roll)) do
-            if i > 8 then break end
-            parts[#parts + 1] = string.format("%s %s%s", KL.ColorName(e.name, ClassOf(e.name)), Rules.Describe(e), e.tier ~= "SR" and (" " .. e.tier) or "")
-        end
-        panel.rolls:SetText(string.format("|cffffd100Rolling on|r %s |cffffd100(%ds)|r:  %s", cur.drop.link, Rolls.Remaining(cur),
-            #parts > 0 and table.concat(parts, ", ") or "|cff808080no rolls yet|r"))
-    else
-        panel.rolls:SetText("")
-    end
 
     if #items > 0 then
         panel.empty:Hide()
@@ -348,6 +425,8 @@ local function RefreshLoot(panel)
             else
                 panel.empty:SetText("Only the master looter hands out loot. Rolls pop up for you, and winners are posted in group chat.")
             end
+        elseif Session.NoReserves() then
+            panel.empty:SetText("Open a corpse to see its loot here.\nClick Request rolls next to an item, then Give it to a player from its rolls. Greens get Need/Greed (BoE) or go to the disenchanter (BoP).")
         else
             panel.empty:SetText("Open a corpse to see its loot here.\nBlue and better use soft reserve rules; greens get Need/Greed (BoE) or go to the disenchanter (BoP).")
         end
@@ -482,6 +561,11 @@ local function BuildSettings(panel)
 
     Header(LEFT, yLeft, "Loot rules")
     yLeft = yLeft - 22
+    Choice("Soft reserves", function()
+        return KL.db.settings.softReserves and string.format("On: %d per raider", KL.db.settings.maxReserves) or "Off: master loot"
+    end, function()
+        KL.db.settings.softReserves = not KL.db.settings.softReserves
+    end, "Off: Start opens a run without reserves. You click Request rolls next to each item and Give it to the player you pick from its rolls. Attendance and Guild Loot work the same. Applies to runs started after the change.")
     Choice("Soft reserve rules for", function() return QUALITY[KL.db.settings.threshold] or "?" end, function()
         KL.db.settings.threshold = Cycle({ 2, 3, 4 }, KL.db.settings.threshold)
     end, "Items of this quality and up use soft reserves and Main Spec/Off Spec rolls.")
@@ -860,9 +944,10 @@ local function StatusText()
     for _ in pairs(s.reserves) do count = count + 1 end
     local attendance = (s.counts == true and "  |  |cff40ff40Counts for attendance|r")
         or (s.counts == false and "  |  |cff9d9d9dDoesn't count for attendance|r") or ""
-    return string.format("%s  |  Loot master: %s  |  %d raiders reserved  |  %s%s",
-        s.instance or s.zone or "Group", KL.ColorName(s.ml, ClassOf(s.ml)), count,
-        s.locked and "|cffff6060Reserves locked|r" or "|cff40ff40Reserves open|r", attendance)
+    local reserves = s.max == 0 and "|cffffd100Master loot, no reserves|r"
+        or string.format("%d raiders reserved  |  %s", count, s.locked and "|cffff6060Reserves locked|r" or "|cff40ff40Reserves open|r")
+    return string.format("%s  |  Loot master: %s  |  %s%s",
+        s.instance or s.zone or "Group", KL.ColorName(s.ml, ClassOf(s.ml)), reserves, attendance)
 end
 
 function Main:Refresh()
@@ -877,15 +962,16 @@ function Main:Refresh()
 
     local s = S()
     local ml = Session.IsLootMaster()
+    local reserving = s ~= nil and s.max > 0
     local canStart = not s and (not Group.InGroup() or Group.IsManager(KL.PlayerName(), Roster()))
     frame.start:SetShown(canStart)
-    frame.lock:SetShown(ml)
-    frame.lootTable:SetShown(ml)
+    frame.lock:SetShown(ml and reserving)
+    frame.lootTable:SetShown(ml and reserving)
     frame.lock:SetText(s and s.locked and "Unlock" or "Lock")
     frame.finish:SetShown(ml)
-    frame.mine:SetShown(s ~= nil)
-    frame.post:SetShown(ml and tab.id == "RESERVES")
-    frame.missing:SetShown(ml and tab.id == "RESERVES")
+    frame.mine:SetShown(reserving)
+    frame.post:SetShown(ml and reserving and tab.id == "RESERVES")
+    frame.missing:SetShown(ml and reserving and tab.id == "RESERVES")
 
     if tab.open and shownTab ~= tab.id then tab.open(panels[tab.id]) end
     shownTab = tab.id
@@ -914,7 +1000,7 @@ local function Build()
     end
 
     frame.start = UI.Button(frame, "Start", 100, function() Session.Start() end,
-        "Open soft reserves for this dungeon or raid. Everyone in your group with Kor'kron Loot gets the reserve picker; the rest are told to whisper you !sr [item]. You become the loot master.")
+        "Start the run for this dungeon or raid; you become the loot master. With soft reserves on, everyone in your group with Kor'kron Loot gets the reserve picker and the rest are told to whisper you !sr [item]. With them off (Settings), it's a master loot run: you ask for rolls on each item.")
     frame.start:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, TOP)
     Style.SetButtonKind(frame.start, true)
     frame.finish = UI.Button(frame, "End", 80, function() StaticPopup_Show("KORKRON_LOOT_END") end,
@@ -982,7 +1068,7 @@ local function Build()
     }
 
     StaticPopupDialogs["KORKRON_LOOT_END"] = {
-        text = "End soft reserves for this run?\nEveryone's pickers close and the awards move to History.",
+        text = "End this run?\nEveryone's pickers close and the awards move to History.",
         button1 = YES, button2 = NO,
         OnAccept = function() Session.End() end,
         timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,

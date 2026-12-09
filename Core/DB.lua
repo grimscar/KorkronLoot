@@ -13,6 +13,7 @@ local DEFAULTS = {
     rollTime = 20,
     doubleBonus = 10,
     maxReserves = 2,
+    softReserves = true,
     threshold = 3,
     greens = "ROLL",
     greenRollTime = 60,

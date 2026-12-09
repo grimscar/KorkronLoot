@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: |cffc41f3bKor'kron|r Loot
-## Notes: Kor'kron soft reserve loot: 2 reserves per raider, reserve roll-offs, Main Spec over Off Spec rolls and disenchanting. Type /kl to open.
+## Notes: Kor'kron raid loot: soft reserves (2 per raider) or master loot runs, Main Spec over Off Spec rolls and disenchanting. Type /kl to open.
 ## Author: Grimscar
-## Version: 1.7.0
+## Version: 1.8.0
 ## SavedVariables: KorkronLootDB
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10_Red
 ## AddonCompartmentFunc: KorkronLoot_OnAddonCompartmentClick

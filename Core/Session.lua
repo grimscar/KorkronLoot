@@ -7,6 +7,14 @@ local Comm, Group, Rules, DB = KL.Comm, KL.Group, KL.Rules, KL.DB
 
 local function S() return DB:Session() end
 
+local NO_RESERVES = "No soft reserves this run: the loot master asks for rolls on each item."
+Session.NO_RESERVES = NO_RESERVES
+
+function Session.NoReserves()
+    local s = S()
+    return s ~= nil and s.max == 0
+end
+
 function Session.IsLootMaster()
     local s = S()
     return s ~= nil and KL.IsMe(s.ml)
@@ -87,12 +95,16 @@ function Session.Start()
     end
     local s = DB.NewSession(time(), me)
     s.zone = GetRealZoneText and GetRealZoneText() or nil
-    s.max = KL.db.settings.maxReserves
+    s.max = KL.db.settings.softReserves and KL.db.settings.maxReserves or 0
     s.bonus = KL.db.settings.doubleBonus
     KL.db.session = s
     KL.Loot.ClearCarried()
     SendState()
-    Group.Announce(string.format("Soft reserves are open: pick %d items with Kor'kron Loot (/kl) or whisper me \"!sr [item]\". Reserving the same item twice gives +%d on that roll.", s.max, s.bonus), true)
+    if s.max == 0 then
+        Group.Announce("Master loot this run, no soft reserves: I'll ask for rolls on each item. /roll for Main Spec, /roll 99 for Off Spec.", true)
+    else
+        Group.Announce(string.format("Soft reserves are open: pick %d items with Kor'kron Loot (/kl) or whisper me \"!sr [item]\". Reserving the same item twice gives +%d on that roll.", s.max, s.bonus), true)
+    end
     KL:Fire("SESSION_UPDATED")
     KL.Attendance.Sample()
     if KL.db.settings.greens == "ROLL" and Group.IsMasterLooting() then
@@ -108,8 +120,9 @@ function Session.Start()
     end
     KL.LootTables.AutoPick(function(tbl)
         if S() ~= s then return end
+        if tbl then Session.SetLootTable(tbl) end
+        if s.max == 0 then return end
         if tbl then
-            Session.SetLootTable(tbl)
             KL:Print("Loot table for this run: %s. Use \"Loot table\" to change it.", tbl.name)
         else
             KL:Print("No loot table found for this zone. Pick one with \"Loot table\" so raiders can browse it.")
@@ -121,6 +134,10 @@ end
 function Session.SetLocked(locked)
     local s = S()
     if not s or not Session.IsLootMaster() then return end
+    if s.max == 0 then
+        KL:Print(NO_RESERVES)
+        return
+    end
     s.locked = locked and true or false
     SendState()
     if locked then
@@ -150,7 +167,7 @@ function Session.End()
     if not s then return end
     if Session.IsLootMaster() then
         Comm:Send("E^" .. s.id, "ALERT")
-        Group.Announce("Soft reserves are closed. Thanks for the run!")
+        Group.Announce(s.max == 0 and "Loot is closed for this run. Thanks for the run!" or "Soft reserves are closed. Thanks for the run!")
         KL.Attendance.Finish(s)
     end
     DB:Archive()
@@ -162,6 +179,7 @@ end
 function Session.SetReserves(name, items, byLootMaster)
     local s = S()
     if not s then return false, "No soft reserves are running." end
+    if s.max == 0 then return false, NO_RESERVES end
     if s.locked and not byLootMaster then return false, "Soft reserves are locked." end
     local list, reason = Rules.CheckReserves(items, s.max)
     if not list then return false, reason end
@@ -187,6 +205,10 @@ function Session.Request(items)
         local ok, reason = Session.SetReserves(KL.PlayerName(), items, true)
         if not ok then KL:Print(reason) end
         return ok
+    end
+    if s.max == 0 then
+        KL:Print(NO_RESERVES)
+        return false
     end
     if s.locked then
         KL:Print("Soft reserves are locked. Ask the loot master if you need a change.")
@@ -239,6 +261,10 @@ function Session.ByItem()
 end
 
 function Session.PostList()
+    if Session.NoReserves() then
+        KL:Print(NO_RESERVES)
+        return
+    end
     local order = Session.ByItem()
     if #order == 0 then
         Group.Announce("Nobody has soft reserved anything yet.")
@@ -262,6 +288,10 @@ function Session.Missing()
 end
 
 function Session.PostMissing()
+    if Session.NoReserves() then
+        KL:Print(NO_RESERVES)
+        return
+    end
     local missing = Session.Missing()
     if #missing == 0 then
         Group.Announce("Everyone has picked their soft reserves.")
@@ -288,6 +318,10 @@ function Session.HandleWhisper(text, sender)
     local member = Group.Find(sender)
     if not member then
         Group.Whisper(sender, "You need to be in the group to soft reserve.")
+        return
+    end
+    if s.max == 0 then
+        Group.Whisper(sender, NO_RESERVES)
         return
     end
     local name = member.name
@@ -346,7 +380,11 @@ Comm:RegisterHandler("S", function(name, f)
         s = DB.NewSession(id, KL.NameKey(f[3]) or name)
         KL.db.session = s
         KL.Loot.ClearCarried()
-        KL:Print("%s opened soft reserves for this run. Type /kl sr to pick yours.", name)
+        if tonumber(f[4]) == 0 then
+            KL:Print("%s started a master loot run: no soft reserves. They'll ask for rolls on each item.", name)
+        else
+            KL:Print("%s opened soft reserves for this run. Type /kl sr to pick yours.", name)
+        end
         KL:Fire("SESSION_OPENED")
     elseif not FromLootMaster(name, id) then
         return

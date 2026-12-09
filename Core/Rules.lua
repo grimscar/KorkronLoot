@@ -79,7 +79,7 @@ end
 function Rules.Reroll(roll, names)
     local only = {}
     for _, n in ipairs(names) do only[n] = roll.entries[n].tier end
-    return { kind = roll.kind, eligible = roll.eligible, bonus = roll.bonus, entries = {}, only = only, round = (roll.round or 1) + 1 }
+    return { kind = roll.kind, eligible = roll.eligible, bonus = roll.bonus, entries = {}, only = only, round = (roll.round or 1) + 1, previous = roll }
 end
 
 local TIER_TEXT = { SR = "soft reserve", MS = "Main Spec", OS = "Off Spec" }
@@ -138,6 +138,20 @@ function Rules.Ranked(roll)
         return a.name < b.name
     end)
     return list
+end
+
+function Rules.Standings(roll)
+    local out, seen = {}, {}
+    while roll do
+        for _, e in ipairs(Rules.Ranked(roll)) do
+            if not seen[e.name] then
+                seen[e.name] = true
+                out[#out + 1] = e
+            end
+        end
+        roll = roll.previous
+    end
+    return out
 end
 
 function Rules.Resolve(roll)

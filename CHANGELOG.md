@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.0
+
+- **New: master loot runs, without soft reserves.** For raids where nobody knows the loot yet, the loot master can turn soft reserves off in **Settings** (**Soft reserves: Off: master loot**). **Start** then opens a master loot run:
+  - Nobody reserves. The raid is told it's a master loot run, no reserve picker pops up, and `!sr` whispers get an answer saying so.
+  - Opening a corpse brings up the **Loot** tab as before, and each item has a **Request rolls** button. Everyone gets the roll window: **Main Spec** (`/roll`) or **Off Spec** (`/roll 99`).
+  - When the roll ends, the raid hears who rolled highest, and the loot master gives the item to the player they pick.
+  - Attendance and Guild Loot work the same as on soft reserve runs.
+  - The switch stays as you leave it. Turn soft reserves back on, and the next run has them again.
+- **New on the Loot tab: a Rolls list.** Next to the items, the loot master sees every roll on an item as it comes in: each player in their class colour, Main Spec or Off Spec and their number, highest first, with a **Give** button next to each. Click an item to see its rolls; the list switches to whichever item starts rolling. It works on soft reserve runs too, and replaces the line of rolls at the bottom of the Loot tab.
+
 ## 1.7.0
 
 - **New: raid attendance.** While soft reserves run in a raid group, the loot master's Kor'kron Loot notes who's in the raid (everyone, with the addon or without), for how long, and which boss kills they were there for. It also notes which guild members were online but not in the raid. The guild gets a copy while the run goes on, and guildmates who log in later catch up.

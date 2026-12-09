@@ -46,6 +46,6 @@ end)
 KL:On("SESSION_OPENED", function()
     KL:After(0.5, function()
         local s = KL.DB:Session()
-        if s and not s.locked then KL.UI.Picker:Open() end
+        if s and not s.locked and s.max > 0 then KL.UI.Picker:Open() end
     end)
 end)
