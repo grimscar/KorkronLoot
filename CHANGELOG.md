@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.1
+
+- **Raid check:** Elixir of the Grizzly now counts as a warrior's Strength elixir, alongside Juju Power and Elixir of Greater Strength. They don't stack with each other.
+
 ## 1.9.0
 
 - **New: extra soft reserves.** The loot master can give a raider more than 2 reserves: right-click them on the **Reserves** tab and choose **Give an extra reserve** (up to 2 extra each), or **Take back an extra reserve**. Raid chat is told.

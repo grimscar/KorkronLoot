@@ -1,7 +1,7 @@
 local _, KL = ...
 
 KL.KitData = {
-    build = "1.60.1.71346",
+    build = "1.60.1.71427",
     items = {
         [3387] = { name = "Limited Invulnerability Potion", group = "potion" },
         [3824] = { name = "Shadow Oil", group = "enhancement" },
@@ -191,7 +191,7 @@ KL.KitData = {
         [26] = { class = "WARRIOR", name = "Arms", lines = {
             { group = "flask", items = { 274274 }, why = "Not in the game yet" },
             { group = "elixir", items = { 13452 } },
-            { group = "elixir", items = { 12451, 9206 } },
+            { group = "elixir", items = { 12451, 250351, 9206 } },
             { group = "elixir", items = { 12460, 246948 } },
             { group = "potion", items = { 13442 } },
             { group = "potion", items = { 13446 } },
@@ -432,7 +432,7 @@ KL.KitData = {
         [256] = { class = "WARRIOR", name = "Fury", lines = {
             { group = "flask", items = { 274274 }, why = "Not in the game yet" },
             { group = "elixir", items = { 13452 } },
-            { group = "elixir", items = { 12451, 9206 } },
+            { group = "elixir", items = { 12451, 250351, 9206 } },
             { group = "elixir", items = { 12460, 246948 } },
             { group = "potion", items = { 13442 } },
             { group = "potion", items = { 13446 } },
@@ -454,7 +454,7 @@ KL.KitData = {
             { group = "flask", items = { 13510 } },
             { group = "elixir", items = { 250329 } },
             { group = "elixir", items = { 13452 } },
-            { group = "elixir", items = { 12451, 9206 } },
+            { group = "elixir", items = { 12451, 250351, 9206 } },
             { group = "elixir", items = { 12460, 246948 } },
             { group = "elixir", items = { 9088 } },
             { group = "elixir", items = { 3826 } },
