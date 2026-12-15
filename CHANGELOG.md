@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.9.0
+
+- **New: extra soft reserves.** The loot master can give a raider more than 2 reserves: right-click them on the **Reserves** tab and choose **Give an extra reserve** (up to 2 extra each), or **Take back an extra reserve**. Raid chat is told.
+  - **Mid-run too, even with reserves locked:** that raider can fill their empty slots, in the picker (it grows a slot) or by whispering `!sr [item]`, but can't change or remove the reserves they already picked. Everyone else stays locked.
+  - A reserve picked mid-run counts for corpses opened after it. Extras last for the run: the next **Start** puts everyone back at 2.
+  - An item can be reserved twice at most, for the same **+10** as before.
+  - The Reserves tab shows a raider's extras next to their name (**+1**), with a column for each reserve. The second copy of a doubled item says **(twice: +10)**.
+  - Raiders still on 1.8.0 or older can use an extra by whispering `!sr [item]`, or the loot master picks it for them.
+- **New on the Consumables tab: the Raid check.** Everyone in your raid with their spec and how much of their spec's raid consumables they carry, the least ready first.
+  - **Nobody has to set anything.** Each player's Kor'kron Loot reads their spec from their talents (the tree with the most points) and shares it with their consumables.
+  - **Each spec has its own list:** flask, elixirs, potions, runes, food and drink, weapon stones or oils, Blasted Lands buffs, explosives, and ammo or poisons where the spec uses them.
+  - Click a raider to see their list: what's in their bags (and how many), what's only in their bank, and what's missing. Any one item of a line counts, for example Juju Power or Elixir of Greater Strength.
+  - Situational items, such as potions against Demons or Undead, Engineering-only explosives and fight-by-fight protection potions, are listed apart and never count as missing.
+  - Along the top: the raid's biggest gaps, with how many raiders don't have each item in their bags.
+  - Outside a group, the Raid check shows your own list.
+- **Hover any item** on the Consumables tab to see what it does and what it doesn't stack with. **Stacking rules** lists how flasks, elixirs, scrolls, food, potions, runes, explosives and weapon buffs stack on Forever.
+- **More of what raiders carry counts now:** Jujus, Dark and Demonic Runes, the lesser mana and wizard oils, Stratholme Holy Water and Surgical Tourniquets (the game files them as quest items or trade goods), and all ammo. Sharpening stones, oils, explosives, Blasted Lands buffs and drinks show in their own groups instead of under Other consumables.
+- **Fixed:** on the **Loot** tab with nothing looted, the list's scroll bar ran through the message in the middle of the window. It's back at the window's edge; the list makes room for the Rolls list only when there's loot.
+- **Fixed: Start inside Mount Hyjal picked the wrong loot table.** The game calls the raid Hyjal Summit, so the reserve picker only offered the few items the guild had seen drop there. Start now picks Mount Hyjal's full loot table.
+- **Item search finds Forever's newest gear,** including Mount Hyjal's and the Barrow Deeps'. If you built the item search before, click **Rebuild item search** in Settings once.
+
 ## 1.8.0
 
 - **New: master loot runs, without soft reserves.** For raids where nobody knows the loot yet, the loot master can turn soft reserves off in **Settings** (**Soft reserves: Off: master loot**). **Start** then opens a master loot run:

@@ -42,6 +42,8 @@ local function Tip(owner, title, text)
 end
 
 local reserveList
+local RESERVE_LEFT, RESERVE_ROOM = 190, WIDTH - 26 - 190
+local reserveColumns, reserveStride = 2, 228
 
 local function ReserveRows()
     local s = S()
@@ -61,37 +63,54 @@ local function ReserveRows()
     return rows
 end
 
+local function ReserveCell(row, i)
+    local cell = row.cells[i]
+    if cell then return cell end
+    cell = UI.ItemCell(row, 22, function(self, button)
+        local s = S()
+        if button == "RightButton" and Session.IsLootMaster() and self.itemID and s then
+            local items = {}
+            local removed = false
+            for _, id in ipairs(s.reserves[row.data.name] or {}) do
+                if id == self.itemID and not removed then removed = true else items[#items + 1] = id end
+            end
+            Session.SetReserves(row.data.name, items, true)
+        elseif Session.IsLootMaster() then
+            UI.Picker:Open(row.data.name)
+        end
+    end)
+    row.cells[i] = cell
+    return cell
+end
+
+local function ExtraMenu(row)
+    local s = S()
+    local name = row.data.name
+    local extra = s.extra[name] or 0
+    local options = { { header = name } }
+    if extra < Session.MAX_EXTRA then options[#options + 1] = { label = "Give an extra reserve", value = 1 } end
+    if extra > 0 then options[#options + 1] = { label = "Take back an extra reserve", value = -1 } end
+    UI.ShowMenu(row, options, function(opt) Session.GiveExtra(name, opt.value) end, 180)
+end
+
 local function CreateReserveRow(list)
     local row = CreateFrame("Button", nil, list)
-    row:RegisterForClicks("LeftButtonUp")
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.name = UI.Text(row)
     row.name:SetPoint("LEFT", 6, 0)
     row.name:SetWidth(180)
     row.cells = {}
-    for i = 1, 2 do
-        local cell = UI.ItemCell(row, 22, function(self, button)
-            local s = S()
-            if button == "RightButton" and Session.IsLootMaster() and self.itemID and s then
-                local items = {}
-                local removed = false
-                for _, id in ipairs(s.reserves[row.data.name] or {}) do
-                    if id == self.itemID and not removed then removed = true else items[#items + 1] = id end
-                end
-                Session.SetReserves(row.data.name, items, true)
-            elseif Session.IsLootMaster() then
-                UI.Picker:Open(row.data.name)
-            end
-        end)
-        cell:SetWidth(220)
-        cell:SetPoint("LEFT", row, "LEFT", 190 + (i - 1) * 228, 0)
-        row.cells[i] = cell
-    end
-    row:SetScript("OnClick", function(self)
-        if Session.IsLootMaster() then UI.Picker:Open(self.data.name) end
+    row:SetScript("OnClick", function(self, button)
+        if not Session.IsLootMaster() then return end
+        if button == "RightButton" then
+            ExtraMenu(self)
+        else
+            UI.Picker:Open(self.data.name)
+        end
     end)
     row:SetScript("OnEnter", function(self)
         if not Session.IsLootMaster() then return end
-        Tip(self, self.data.name, "Click to edit this raider's reserves. Right-click a reserve to remove it.")
+        Tip(self, self.data.name, "Click to edit this raider's reserves. Right-click a reserve to remove it, or right-click here to give or take back an extra reserve.")
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return row
@@ -102,18 +121,25 @@ local function UpdateReserveRow(row, data)
     row.data = data
     local name = KL.ColorName(data.name, ClassOf(data.name))
     if data.missing then name = "|cff808080" .. data.name .. "|r" end
+    local extra = s and s.extra[data.name]
+    if extra then name = name .. " |cffffd100+" .. extra .. "|r" end
     if KL.IsMe(data.name) then name = name .. " |cff40ff40(you)|r" end
     row.name:SetText(name)
-    local double = #data.items == 2 and data.items[1] == data.items[2]
-    for i, cell in ipairs(row.cells) do
+    local limit = Session.Limit(data.name)
+    for i = 1, math.max(reserveColumns, #row.cells) do
+        local cell = ReserveCell(row, i)
+        cell:SetShown(i <= reserveColumns)
+        cell:SetPoint("LEFT", row, "LEFT", RESERVE_LEFT + (i - 1) * reserveStride, 0)
+        cell:SetWidth(reserveStride - 8)
         local id = data.items[i]
-        if double and i == 2 then
-            cell:SetItem(nil, "|cffffd100both reserves: +" .. (s and s.bonus or 0) .. " on its roll|r")
-        elseif id then
+        if id then
             local won = s and s.fulfilled[data.name] and s.fulfilled[data.name][id]
-            cell:SetItem(id, won and " |cff40ff40(won)|r" or "")
+            local twice = Rules.IsSecondCopy(data.items, i) and (" |cffffd100(twice: +" .. (s and s.bonus or 0) .. ")|r")
+            cell:SetItem(id, (won and " |cff40ff40(won)|r") or twice or "")
+        elseif data.missing then
+            cell:SetItem(nil, i == 1 and "|cff808080no reserves yet|r" or "")
         else
-            cell:SetItem(nil, data.missing and (i == 1 and "|cff808080no reserves yet|r" or "") or "|cff808080-|r")
+            cell:SetItem(nil, i <= limit and "|cff808080-|r" or "")
         end
     end
 end
@@ -122,12 +148,7 @@ local function BuildReserves(panel)
     local hdr = UI.Text(panel, "KorkronLootFontNormalSmall")
     hdr:SetPoint("TOPLEFT", 6, 0)
     hdr:SetText("Raider")
-    local h1 = UI.Text(panel, "KorkronLootFontNormalSmall")
-    h1:SetPoint("TOPLEFT", 190, 0)
-    h1:SetText("Reserve 1")
-    local h2 = UI.Text(panel, "KorkronLootFontNormalSmall")
-    h2:SetPoint("TOPLEFT", 418, 0)
-    h2:SetText("Reserve 2")
+    panel.heads = {}
 
     reserveList = UI.CreateList(panel, "KorkronLootReserveList", 24, CreateReserveRow, UpdateReserveRow)
     reserveList:SetPoint("TOPLEFT", 0, -16)
@@ -139,9 +160,28 @@ local function BuildReserves(panel)
     panel.empty:SetJustifyH("CENTER")
 end
 
+local function ReserveColumns(panel, rows)
+    reserveColumns = 2
+    for _, row in ipairs(rows) do
+        reserveColumns = math.max(reserveColumns, Session.Limit(row.name), #row.items)
+    end
+    reserveStride = math.min(228, math.floor(RESERVE_ROOM / reserveColumns))
+    for i = 1, math.max(reserveColumns, #panel.heads) do
+        local head = panel.heads[i]
+        if not head then
+            head = UI.Text(panel, "KorkronLootFontNormalSmall")
+            head:SetText("Reserve " .. i)
+            panel.heads[i] = head
+        end
+        head:SetPoint("TOPLEFT", RESERVE_LEFT + (i - 1) * reserveStride, 0)
+        head:SetShown(i <= reserveColumns)
+    end
+end
+
 local function RefreshReserves(panel)
     local noReserves = Session.NoReserves()
     local rows = noReserves and {} or ReserveRows()
+    ReserveColumns(panel, rows)
     reserveList:SetItems(rows)
     if not S() then
         panel.empty:SetText(Group.InGroup() and "No soft reserves are running.\nThe group leader or master looter can start them with \"Start\"."
@@ -348,7 +388,7 @@ end
 local function BuildLoot(panel)
     lootList = UI.CreateList(panel, "KorkronLootDropList", 28, CreateLootRow, UpdateLootRow)
     lootList:SetPoint("TOPLEFT", 0, 0)
-    lootList:SetPoint("BOTTOMRIGHT", -256, 32)
+    lootList:SetPoint("BOTTOMRIGHT", 0, 32)
 
     panel.rollPane = CreateFrame("Frame", nil, panel)
     panel.rollPane:SetPoint("TOPLEFT", lootList, "TOPRIGHT", 4, 0)
@@ -401,6 +441,7 @@ local function RefreshLoot(panel)
     local handling = Group.IsMasterLooting() and (Group.IAmMasterLooter(Roster()) or Session.IsLootMaster())
     local drop = ShownDrop(items)
     shownDrop = drop
+    lootList:SetPoint("BOTTOMRIGHT", #items > 0 and -256 or 0, 32)
     lootList:SetItems(items)
     panel.rollPane:SetShown(#items > 0)
     if #items > 0 then RefreshRolls(panel, drop, handling) end
@@ -594,7 +635,7 @@ local function BuildSettings(panel)
     Check("Show soft reserves on item tooltips", "tooltips")
     Check("Share the loot ledger with the guild", "shareLedger", "Swap loot history with guildmates so everyone has every run, even ones they missed.")
     Check("Share my consumables with the guild", "shareConsumables",
-        "Guildmates running Kor'kron Loot see the potions, flasks, food and class reagents in your bags, and in your bank as of your last visit, on their Consumables tab. Turn off to stop, and guildmates forget yours.",
+        "Guildmates running Kor'kron Loot see the consumables, ammo and class reagents in your bags, and in your bank as of your last visit, on their Consumables tab, with your talent spec for the raid check. Turn off to stop, and guildmates forget yours.",
         function() KL.Consumables.SetSharing(KL.db.settings.shareConsumables) end)
     Check("Hide the minimap button", "minimapHidden", nil, function()
         KL.db.settings.minimap.hide = KL.db.settings.minimapHidden

@@ -61,15 +61,39 @@ function Rules.Narrow(decision, taken)
 end
 
 function Rules.CheckReserves(items, max)
-    local out = {}
+    local out, copies = {}, {}
     for _, id in ipairs(items or {}) do
         id = tonumber(id)
-        if id and id > 0 then out[#out + 1] = math.floor(id) end
+        if id and id > 0 then
+            id = math.floor(id)
+            out[#out + 1] = id
+            copies[id] = (copies[id] or 0) + 1
+        end
     end
     if #out > max then
         return nil, "You can only reserve " .. max .. " items."
     end
+    for _, n in pairs(copies) do
+        if n > 2 then return nil, "You can reserve an item at most twice." end
+    end
     return out
+end
+
+function Rules.IsSecondCopy(list, i)
+    for j = 1, i - 1 do
+        if list[j] == list[i] then return true end
+    end
+    return false
+end
+
+function Rules.Keeps(old, new)
+    local left = {}
+    for _, id in ipairs(new) do left[id] = (left[id] or 0) + 1 end
+    for _, id in ipairs(old or {}) do
+        if (left[id] or 0) == 0 then return false end
+        left[id] = left[id] - 1
+    end
+    return true
 end
 
 function Rules.NewRoll(kind, eligible, bonus)

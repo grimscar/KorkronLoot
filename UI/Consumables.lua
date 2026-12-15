@@ -34,6 +34,7 @@ local function Ago(at)
     if s < 86400 then return math.floor(s / 3600 + 0.5) .. "h ago" end
     return math.floor(s / 86400 + 0.5) .. "d ago"
 end
+View.Ago = Ago
 
 local function ItemName(id)
     local name = KL.ItemInfo(id) or KL.db.items.names[id]
@@ -198,6 +199,11 @@ local function Columns(row, itemWidth, bagsX, bankX)
     row.item = UI.ItemCell(row, ROW)
     row.item:SetPoint("LEFT", 2, 0)
     row.item:SetWidth(itemWidth)
+    row.item:SetScript("OnEnter", function(self)
+        UI.ItemTooltip(self, self.itemID)
+        UI.RaidCheck.AddStacking(Consumables.Group(self.itemID))
+        GameTooltip:Show()
+    end)
     row.bags = UI.Text(row)
     row.bags:SetPoint("LEFT", bagsX, 0)
     row.bags:SetWidth(70)
@@ -268,7 +274,7 @@ end
 
 function View.Build(panel)
     local prev
-    for _, v in ipairs({ { key = "player", label = "By player" }, { key = "item", label = "By item" } }) do
+    for _, v in ipairs({ { key = "player", label = "By player" }, { key = "item", label = "By item" }, { key = "raid", label = "Raid check" } }) do
         local btn = UI.Button(panel, v.label, 84, function()
             state.view = v.key
             Refresh()
@@ -318,6 +324,11 @@ function View.Build(panel)
     end, "Ask guildmates who are online for what they carry right now. You can ask once every 2 minutes.")
     panel.ask:SetPoint("TOPRIGHT", 0, 0)
 
+    local rules = UI.Button(panel, "Stacking rules", 110, function(self) UI.RaidCheck.ShowRules(self) end)
+    rules:SetPoint("RIGHT", panel.ask, "LEFT", -6, 0)
+    rules:SetScript("OnEnter", function(self) UI.RaidCheck.ShowRules(self) end)
+    rules:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
     panel.playerHeads, panel.itemHeads = {}, {}
     Heading(panel, panel.playerHeads, "Player", 6)
     Heading(panel, panel.playerHeads, "Updated", 138, 66, "RIGHT")
@@ -349,6 +360,8 @@ function View.Build(panel)
 
     panel.caption = UI.Text(panel, "KorkronLootFontDisableSmall")
     panel.caption:SetPoint("BOTTOMLEFT", 4, 2)
+
+    UI.RaidCheck.Build(panel)
 end
 
 function View.Open()
@@ -360,29 +373,34 @@ local function Caption(sharing)
     for _, h in ipairs(Consumables.Holders()) do
         if not h.you then others = others + 1 end
     end
-    return string.format("%d %s sharing  |  potions, flasks, food and class reagents; banks as of each player's last visit%s",
+    return string.format("%d %s sharing  |  consumables, ammo, class reagents and talent spec; banks as of each player's last visit%s",
         others, others == 1 and "guildmate" or "guildmates", sharing and "" or "  |  you're not sharing yours (Settings)")
 end
 
 function View.Refresh(panel)
     for _, btn in ipairs(viewButtons) do Style.SetButtonKind(btn, btn.view == state.view) end
-    local byPlayer = state.view == "player"
+    local inGuild = IsInGuild()
+    local byPlayer, byItem, raidCheck = state.view == "player", state.view == "item", state.view == "raid" and inGuild
     playerList:SetShown(byPlayer)
     detailList:SetShown(byPlayer)
-    itemList:SetShown(not byPlayer)
+    itemList:SetShown(byItem)
     for _, fs in ipairs(panel.playerHeads) do fs:SetShown(byPlayer) end
-    for _, fs in ipairs(panel.itemHeads) do fs:SetShown(not byPlayer) end
+    for _, fs in ipairs(panel.itemHeads) do fs:SetShown(byItem) end
+    UI.RaidCheck.Show(panel, raidCheck)
+    panel.raid:SetShown(state.view ~= "raid")
     panel.raid:SetChecked(state.raid)
     local wait = Consumables.AskWait()
-    panel.ask:SetEnabled(IsInGuild() and wait == 0)
+    panel.ask:SetEnabled(inGuild and wait == 0)
     if wait > 0 then KL:Debounce("consumablesAskAgain", wait + 0.5, Refresh) end
 
     local empty
-    if not IsInGuild() then
+    if not inGuild then
         empty = "Join a guild to see what your guildmates carry."
         playerList:SetItems({})
         detailList:SetItems({})
         itemList:SetItems({})
+    elseif raidCheck then
+        UI.RaidCheck.Refresh(panel, state.query)
     elseif byPlayer then
         local players, picked = Players(), nil
         for _, h in ipairs(players) do
@@ -399,7 +417,7 @@ function View.Refresh(panel)
             empty = state.query == "" and (picked.you and "You aren't carrying any consumables." or (picked.name .. " isn't carrying any consumables."))
                 or "Nothing matches your search."
         end
-    else
+    elseif byItem then
         local rows = ItemRows()
         itemList:SetItems(rows)
         if #rows == 0 then empty = state.query == "" and "Nobody is carrying consumables yet." or "Nothing matches your search." end

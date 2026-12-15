@@ -9,6 +9,10 @@ local function S() return DB:Session() end
 
 local NO_RESERVES = "No soft reserves this run: the loot master asks for rolls on each item."
 Session.NO_RESERVES = NO_RESERVES
+local LOCKED = "Soft reserves are locked. Ask the loot master if you need a change."
+local KEEP_PICKS = "Soft reserves are locked: you can fill your empty reserves, but not change the ones you picked."
+
+Session.MAX_EXTRA = 2
 
 function Session.NoReserves()
     local s = S()
@@ -25,9 +29,10 @@ function Session.Locked()
     return s ~= nil and s.locked
 end
 
-function Session.Max()
+function Session.Limit(name)
     local s = S()
-    return s and s.max or KL.db.settings.maxReserves
+    if not s then return KL.db.settings.maxReserves end
+    return s.max + (s.extra[name] or 0)
 end
 
 local function IdList(items)
@@ -51,7 +56,7 @@ Session.SendState = SendState
 
 local function SendReserves(name, prio)
     local s = S()
-    Comm:Send(table.concat({ "A", s.id, name, s.classes[name] or "", IdList(s.reserves[name]) }, "^"), prio or "NORMAL")
+    Comm:Send(table.concat({ "A", s.id, name, s.classes[name] or "", IdList(s.reserves[name]), s.extra[name] or "" }, "^"), prio or "NORMAL")
 end
 
 local function SendTable(prio)
@@ -70,6 +75,9 @@ local function SendAll()
     SendState("NORMAL")
     if s.lootTable then SendTable("BULK") end
     for name in pairs(s.reserves) do SendReserves(name, "BULK") end
+    for name in pairs(s.extra) do
+        if not s.reserves[name] then SendReserves(name, "BULK") end
+    end
     for i, a in ipairs(s.awards) do
         Comm:Send(table.concat({ "W", s.id, i, a.itemID, a.winner, a.how, a.score or "", a.time }, "^"), "BULK")
     end
@@ -176,19 +184,25 @@ function Session.End()
     KL:After(10, function() KL.Ledger.SendManifest() end)
 end
 
+local function CheckChange(s, name, items, byLootMaster)
+    local locked = s.locked and not byLootMaster
+    if locked and not s.extra[name] then return nil, LOCKED end
+    local list, reason = Rules.CheckReserves(items, s.max + (s.extra[name] or 0))
+    if not list then return nil, reason end
+    if locked and not Rules.Keeps(s.reserves[name], list) then return nil, KEEP_PICKS end
+    return list
+end
+
 function Session.SetReserves(name, items, byLootMaster)
     local s = S()
     if not s then return false, "No soft reserves are running." end
     if s.max == 0 then return false, NO_RESERVES end
-    if s.locked and not byLootMaster then return false, "Soft reserves are locked." end
-    local list, reason = Rules.CheckReserves(items, s.max)
-    if not list then return false, reason end
     name = KL.NameKey(name)
     local member = Group.Find(name)
-    if member then
-        name = member.name
-        s.classes[name] = member.class
-    end
+    if member then name = member.name end
+    local list, reason = CheckChange(s, name, items, byLootMaster)
+    if not list then return false, reason end
+    if member then s.classes[name] = member.class end
     s.reserves[name] = (#list > 0) and list or nil
     SendReserves(name)
     KL:Fire("SESSION_UPDATED")
@@ -210,16 +224,34 @@ function Session.Request(items)
         KL:Print(NO_RESERVES)
         return false
     end
-    if s.locked then
-        KL:Print("Soft reserves are locked. Ask the loot master if you need a change.")
-        return false
-    end
-    local list, reason = Rules.CheckReserves(items, s.max)
+    local list, reason = CheckChange(s, KL.PlayerName(), items)
     if not list then
         KL:Print(reason)
         return false
     end
     Comm:Send(table.concat({ "V", s.id, IdList(list) }, "^"), "ALERT")
+    return true
+end
+
+function Session.GiveExtra(name, change)
+    local s = S()
+    if not s or not Session.IsLootMaster() or s.max == 0 then return false end
+    local extra = (s.extra[name] or 0) + change
+    if extra < 0 or extra > Session.MAX_EXTRA then return false end
+    local limit = s.max + extra
+    local reserved = #(s.reserves[name] or {})
+    if reserved > limit then
+        KL:Print("%s has already picked %d items. Right-click one of them to remove it first.", name, reserved)
+        return false
+    end
+    s.extra[name] = extra > 0 and extra or nil
+    SendReserves(name)
+    if change > 0 then
+        Group.Announce(string.format("%s gets an extra soft reserve, %d in all: pick it with Kor'kron Loot (/kl sr) or whisper me \"!sr [item]\".", name, limit))
+    else
+        Group.Announce(string.format("%s's extra soft reserve is taken back: %d in all.", name, limit))
+    end
+    KL:Fire("SESSION_UPDATED")
     return true
 end
 
@@ -331,7 +363,7 @@ function Session.HandleWhisper(text, sender)
         Group.Whisper(sender, ReserveSummary(name))
         return
     elseif lower == "help" then
-        Group.Whisper(sender, string.format("Whisper \"!sr [item link]\" to reserve (up to %d, the same item twice gives +%d), \"!sr\" to see yours, \"!sr clear\" to start over.", s.max, s.bonus))
+        Group.Whisper(sender, string.format("Whisper \"!sr [item link]\" to reserve (up to %d, the same item twice gives +%d), \"!sr\" to see yours, \"!sr clear\" to start over.", Session.Limit(name), s.bonus))
         return
     end
 
@@ -351,8 +383,9 @@ function Session.HandleWhisper(text, sender)
         items = {}
         for _, id in ipairs(s.reserves[name] or {}) do items[#items + 1] = id end
         for _, id in ipairs(added) do items[#items + 1] = id end
-        if #items > s.max then
-            Group.Whisper(sender, string.format("You can only reserve %d items. Whisper \"!sr clear\" to start over.", s.max))
+        local limit = Session.Limit(name)
+        if #items > limit then
+            Group.Whisper(sender, string.format("You can only reserve %d items.%s", limit, s.locked and "" or " Whisper \"!sr clear\" to start over."))
             return
         end
     end
@@ -409,6 +442,8 @@ Comm:RegisterHandler("A", function(name, f)
     local list = ParseIds(f[5])
     s.reserves[target] = (#list > 0) and list or nil
     if f[4] ~= "" then s.classes[target] = f[4] end
+    local extra = tonumber(f[6])
+    s.extra[target] = (extra and extra >= 1) and math.min(math.floor(extra), Session.MAX_EXTRA) or nil
     KL:Fire("SESSION_UPDATED")
 end)
 

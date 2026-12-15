@@ -4,10 +4,10 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 
 ## How our loot works
 
-1. At the start of a run the loot master clicks **Start**. Every raider picks **2 soft reserves**.
+1. At the start of a run the loot master clicks **Start**. Every raider picks **2 soft reserves**. The loot master can give someone **extra reserves** (up to 2 more), even in the middle of a run.
 2. When an item drops:
    - **One person reserved it:** it's theirs, no roll.
-   - **Several people reserved it:** only they roll. Putting both of your reserves on the same item gives **+10** on that roll.
+   - **Several people reserved it:** only they roll. Putting two of your reserves on the same item gives **+10** on that roll (an item can be reserved twice at most).
    - **Nobody reserved it:** free roll. **Main Spec** (`/roll`) beats **Off Spec** (`/roll 99`).
    - **Nobody rolls:** it goes to the disenchanter.
 3. Ties re-roll between the tied players. Once you win a reserved item, that reserve is used up.
@@ -21,11 +21,13 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 - When you can roll on something, a roll window appears with the right buttons. Typing `/roll` works just as well.
 - Item tooltips show who reserved what.
 - **No addon?** Whisper the loot master `!sr [item link]`. Whisper `!sr` to see your reserves, or `!sr clear` to start over.
+- **Given an extra reserve?** Your picker gets another slot. Even while reserves are locked you can fill your empty slots (in the picker or with `!sr [item]`), but the ones you already picked stay as they are.
 
 ## For the loot master
 
 - Set the loot method to **Master Looter** (party or raid), open Kor'kron Loot and click **Start**. Everyone in the group running the addon gets the reserve picker; people without it are told in chat to whisper you `!sr [item]`.
 - **Lock** reserves once everyone has picked. **Post list** and **Who's missing** post to raid chat.
+- **Extra reserves:** right-click a raider on the **Reserves** tab and choose **Give an extra reserve** (up to 2 each) or **Take back an extra reserve**. Raid chat is told. It works while reserves are locked too: that raider can then fill their empty slots, never change the ones they picked. Extras last for the run; the next **Start** puts everyone back at 2. A reserve picked mid-run counts for corpses opened after it.
 - Opening a corpse shows the **Loot** tab. Each drop already knows its rule, so you can:
   - click **Give** for single reserves;
   - click **SR roll** or **Start roll**, then **Give** to the winner;
@@ -43,7 +45,7 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 - The **Trades** tab lists every item that can still be traded, who holds it and how long is left. This works for raiders running the addon, and only if the game gives a trade window.
 - When you click Start inside a dungeon or raid, its **loot table** is picked for you, if you have AtlasLoot installed. Raiders don't need AtlasLoot themselves. Use **Loot table** to choose another instance, for example when you start outside the entrance.
 - **This Run** lists everything handed out. **End** closes the session.
-- **Settings:** soft reserves on or off (master loot), roll timers (type a number or use − / +, any time), double-reserve bonus, which quality uses soft reserves, what happens to greens, chat announcements, and **Build item search**. That button teaches the addon every classic item name; it takes a couple of minutes and only needs doing once.
+- **Settings:** soft reserves on or off (master loot), roll timers (type a number or use − / +, any time), double-reserve bonus, which quality uses soft reserves, what happens to greens, chat announcements, and **Build item search**. That button teaches the addon every classic and Forever item name; it takes a few minutes and only needs doing once.
 
 ## New Forever dungeons
 
@@ -60,12 +62,14 @@ The ledger syncs at login and when a run ends; **Sync** does it on demand.
 
 ## Consumables
 
-The **Consumables** tab shows the potions, flasks, elixirs, food, scrolls, sharpening stones and oils, bandages, explosives and class reagents that guildmates running the addon carry, so the raid can check its supplies before the pull.
+The **Consumables** tab shows the potions, flasks, elixirs, Jujus, runes, food, scrolls, sharpening stones and oils, bandages, explosives, ammo and class reagents that guildmates running the addon carry, so the raid can check its supplies before the pull.
 - **By player:** everyone who shares, with their bags and, separately, their bank as of their last visit, and how fresh each list is.
 - **By item:** each consumable with the guild's total in bags and in banks, and who has the most; hover the names for everyone's counts.
-- **This raid only** shows just your party or raid. The search box finds a player or an item. **Refresh** asks guildmates who are online for their latest list.
+- **Raid check:** everyone in your raid with their spec and how much of their spec's list they carry, the least ready first. Nobody has to set anything: the spec is the talent tree with the most points. Click a raider to see their list, item by item: in their bags (how many), only in their bank, or missing. Any one item of a line counts, for example Juju Power or Elixir of Greater Strength. Situational items (against Demons or Undead, Engineering only, fight by fight) are listed apart and never count as missing. Along the top, the raid's biggest gaps: how many raiders don't have each item in their bags. Outside a group, it checks your own list.
+- Hover an item to see what it does and what it doesn't stack with. **Stacking rules** lists how flasks, elixirs, food, potions and the rest stack on Forever.
+- **This raid only** shows just your party or raid. The search box finds a player or an item (or, on the raid check, a spec). **Refresh** asks guildmates who are online for their latest list.
 
-Your own list is shared automatically. Open your bank once so it's included. Only consumables and class reagents are shared, never gear or materials. To stop, untick **Share my consumables with the guild** in Settings, and guildmates forget yours.
+Your own list and your spec are shared automatically. Open your bank once so it's included. Only consumables, ammo and class reagents are shared, never gear or materials. To stop, untick **Share my consumables with the guild** in Settings, and guildmates forget yours.
 
 ## Attendance
 

@@ -58,6 +58,7 @@ function DB:Init()
     db.items.names = db.items.names or {}
     db.ledger = db.ledger or {}
     db.consumables = db.consumables or {}
+    db.specs = db.specs or {}
     db.myBanks = db.myBanks or {}
     if not db.drops then
         db.drops = {}
@@ -74,6 +75,7 @@ function DB.FixSession(s)
     s.reserves = s.reserves or {}
     s.classes = s.classes or {}
     s.fulfilled = s.fulfilled or {}
+    s.extra = s.extra or {}
     s.awards = s.awards or {}
     s.max = s.max or DEFAULTS.maxReserves
     s.bonus = s.bonus or DEFAULTS.doubleBonus

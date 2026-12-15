@@ -22,6 +22,7 @@ local Now = GetServerTime or time
 
 local IC = Enum and Enum.ItemClass or {}
 local CONSUMABLE, REAGENT, TRADE_GOODS, MISC = IC.Consumable or 0, IC.Reagent or 5, IC.Tradegoods or 7, IC.Miscellaneous or 15
+local PROJECTILE = IC.Projectile or 6
 local EXPLOSIVES, MISC_REAGENT = 2, 1
 local CONSUMABLE_GROUPS = { [1] = "potion", [2] = "elixir", [3] = "flask", [4] = "scroll", [5] = "food", [6] = "enhancement", [7] = "bandage" }
 
@@ -29,11 +30,14 @@ Consumables.GROUPS = {
     { key = "flask", label = "Flasks" },
     { key = "elixir", label = "Elixirs" },
     { key = "potion", label = "Potions" },
+    { key = "rune", label = "Runes, mana gems & healthstones" },
     { key = "food", label = "Food & Drink" },
-    { key = "scroll", label = "Scrolls" },
     { key = "enhancement", label = "Weapon & armor enhancements" },
-    { key = "bandage", label = "Bandages" },
+    { key = "blasted", label = "Blasted Lands buffs" },
+    { key = "scroll", label = "Scrolls" },
     { key = "explosive", label = "Explosives" },
+    { key = "bandage", label = "First aid" },
+    { key = "ammo", label = "Ammo" },
     { key = "reagent", label = "Class reagents" },
     { key = "other", label = "Other consumables" },
 }
@@ -41,7 +45,7 @@ Consumables.GROUPS = {
 local GetItemInfoInstant = GetItemInfoInstant or (C_Item and C_Item.GetItemInfoInstant)
 
 local started, bankOpen = false, false
-local lastSentText, lastSentAt, lastAskAt, lastStamp = nil, nil, nil, 0
+local lastSentText, lastSentSpec, lastSentAt, lastAskAt, lastStamp = nil, nil, nil, nil, 0
 local bagsCache
 local Collect = Comm.Assembler(PARTS_FOR)
 
@@ -58,17 +62,19 @@ function Consumables.GroupOf(classID, subID)
     if classID == CONSUMABLE then return CONSUMABLE_GROUPS[subID] or "other" end
     if classID == REAGENT or (classID == MISC and subID == MISC_REAGENT) then return "reagent" end
     if classID == TRADE_GOODS and subID == EXPLOSIVES then return "explosive" end
+    if classID == PROJECTILE then return "ammo" end
 end
 
 function Consumables.Group(itemID)
+    local known = itemID and KL.KitData.items[itemID]
+    if known then return known.group end
     if not (itemID and GetItemInfoInstant) then return nil end
     local _, _, _, _, _, classID, subID = GetItemInfoInstant(itemID)
     return Consumables.GroupOf(Number(classID), Number(subID))
 end
 
-local function Book()
+local function Book(all)
     local key = KL.Ledger.GuildKey()
-    local all = KL.db.consumables
     all[key] = all[key] or {}
     return all[key]
 end
@@ -170,14 +176,16 @@ function Consumables.Sharing()
 end
 
 function Consumables.Send()
-    local text = Consumables.Payload()
+    local text, spec = Consumables.Payload(), KL.Kits.MySpec() or 0
     lastStamp = math.max(Now(), lastStamp + 1)
     Comm:SendParts("GC^" .. lastStamp, text, "BULK", "GUILD")
-    lastSentText, lastSentAt = text, GetTime()
+    Comm:Send("GS^" .. lastStamp .. "^" .. spec, "BULK", "GUILD")
+    lastSentText, lastSentSpec, lastSentAt = text, spec, GetTime()
 end
 
 local function SendIfChanged()
-    if Consumables.Sharing() and Consumables.Payload() ~= lastSentText then Consumables.Send() end
+    if not Consumables.Sharing() then return end
+    if Consumables.Payload() ~= lastSentText or (KL.Kits.MySpec() or 0) ~= lastSentSpec then Consumables.Send() end
 end
 
 function Consumables.Changed()
@@ -189,7 +197,7 @@ function Consumables.SetSharing(on)
     if on then
         if started then Consumables.Send() end
     else
-        lastSentText = nil
+        lastSentText, lastSentSpec = nil, nil
         Comm:Send("GCX", "BULK", "GUILD")
     end
 end
@@ -261,7 +269,7 @@ Comm:RegisterHandler("GC", function(name, f)
     local now = Now()
     local stamp, i, n, chunk = Whole(f[2], now - OLDEST, now + FUTURE), Whole(f[3], 1, MAX_PARTS), Whole(f[4], 1, MAX_PARTS), f[5]
     if not (stamp and i and n and chunk) or i > n or f[6] then return end
-    local book = Book()
+    local book = Book(KL.db.consumables)
     local known = book[name]
     if known and known.at >= stamp then return end
     local text = Collect(name .. "^" .. stamp, i, n, chunk)
@@ -276,6 +284,17 @@ Comm:RegisterHandler("GC", function(name, f)
     KL:Fire("CONSUMABLES_UPDATED")
 end)
 
+Comm:RegisterHandler("GS", function(name, f)
+    local now = Now()
+    local stamp, spec = Whole(f[2], now - OLDEST, now + FUTURE), Whole(f[3], 0, MAX_ID)
+    if not (stamp and spec) or (spec > 0 and not KL.Kits.Spec(spec)) then return end
+    local book = Book(KL.db.specs)
+    local known = book[name]
+    if known and known.at >= stamp then return end
+    book[name] = { at = stamp, id = spec > 0 and spec or nil }
+    KL:Fire("CONSUMABLES_UPDATED")
+end)
+
 Comm:RegisterHandler("GCQ", function()
     if not Consumables.Sharing() then return end
     local asked = GetTime()
@@ -285,9 +304,9 @@ Comm:RegisterHandler("GCQ", function()
 end)
 
 Comm:RegisterHandler("GCX", function(name)
-    local book = Book()
-    if not book[name] then return end
-    book[name] = nil
+    local book, specs = Book(KL.db.consumables), Book(KL.db.specs)
+    if not (book[name] or specs[name]) then return end
+    book[name], specs[name] = nil, nil
     KL:Fire("CONSUMABLES_UPDATED")
 end)
 
@@ -300,25 +319,29 @@ function Consumables.Prune()
         if not name then return end
         seen[name] = true
     end
-    local book, gone = Book(), false
-    for name in pairs(book) do
-        if not seen[name] then
-            book[name] = nil
-            gone = true
+    local gone = false
+    for _, book in ipairs({ Book(KL.db.consumables), Book(KL.db.specs) }) do
+        for name in pairs(book) do
+            if not seen[name] then
+                book[name] = nil
+                gone = true
+            end
         end
     end
     if gone then KL:Fire("CONSUMABLES_UPDATED") end
 end
 
 function Consumables.Holders()
-    local out, me = {}, KL.PlayerName()
-    for name, e in pairs(Book()) do
+    local out, me, specs = {}, KL.PlayerName(), Book(KL.db.specs)
+    for name, e in pairs(Book(KL.db.consumables)) do
         if not KL.SameName(name, me) then
-            out[#out + 1] = { name = name, class = e.class, at = e.at, bags = e.bags, bank = e.bank, bankAt = e.bankAt }
+            out[#out + 1] = { name = name, class = e.class, at = e.at, bags = e.bags, bank = e.bank, bankAt = e.bankAt,
+                spec = specs[name] and specs[name].id }
         end
     end
     local mine = Consumables.Mine()
-    out[#out + 1] = { name = me, class = mine.class, you = true, at = Now(), bags = mine.bags, bank = mine.bank, bankAt = mine.bankAt }
+    out[#out + 1] = { name = me, class = mine.class, you = true, at = Now(), bags = mine.bags, bank = mine.bank,
+        bankAt = mine.bankAt, spec = KL.Kits.MySpec() }
     return out
 end
 
@@ -374,6 +397,10 @@ KL:RegisterEvent("BAG_UPDATE_DELAYED", function()
     if bankOpen then ReadBankSoon() end
     Consumables.Changed()
 end)
+
+for _, event in ipairs({ "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED" }) do
+    KL:RegisterEvent(event, Consumables.Changed)
+end
 
 KL:RegisterEvent("GUILD_ROSTER_UPDATE", function()
     KL:Throttle("consumablesPrune", 10, Consumables.Prune)

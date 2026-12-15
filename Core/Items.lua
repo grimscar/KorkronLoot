@@ -3,7 +3,7 @@ local _, KL = ...
 local Items = {}
 KL.Items = Items
 
-Items.RANGES = { { 1, 25000 }, { 270000, 276000 } }
+Items.RANGES = { { 1, 25000 }, { 250000, 300000 } }
 Items.MIN_QUALITY = 3
 local PER_TICK = 40
 local TICK = 0.1
@@ -133,7 +133,7 @@ end)
 function Items.BuildIndex()
     if scan then return end
     scan = { range = 1, nextID = Items.RANGES[1][1], waiting = {} }
-    KL:Print("Building item search in the background. This takes a couple of minutes.")
+    KL:Print("Building item search in the background. This takes a few minutes.")
     ticker:Show()
     KL:Fire("ITEMS_UPDATED")
 end

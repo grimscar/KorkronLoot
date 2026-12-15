@@ -132,6 +132,13 @@ function LootTables.Get(key)
     return { name = name, bosses = MergeDrops(name, bosses) }
 end
 
+local ATLAS_NAMES = { hyjalsummit = "mounthyjal" }
+
+local function AtlasKey(name)
+    local key = KL.LooseKey(name)
+    return ATLAS_NAMES[key] or key
+end
+
 function LootTables.Detect()
     if not GetInstanceInfo then return nil end
     local name, kind, _, _, _, _, _, instanceID = GetInstanceInfo()
@@ -140,7 +147,7 @@ function LootTables.Detect()
     for _, entry in ipairs(list) do
         if instanceID and entry.instanceID == instanceID then return entry end
     end
-    local keys = { KL.LooseKey(name), KL.LooseKey(GetRealZoneText and GetRealZoneText()) }
+    local keys = { AtlasKey(name), AtlasKey(GetRealZoneText and GetRealZoneText()) }
     for _, entry in ipairs(list) do
         local key = KL.LooseKey(entry.name)
         if key ~= "" and (key == keys[1] or key == keys[2]) then return entry end

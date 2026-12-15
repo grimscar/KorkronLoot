@@ -5,8 +5,9 @@ local Picker = {}
 UI.Picker = Picker
 
 local TOP = Style.TOP
+local SLOT = 34
 
-local Session = KL.Session
+local Session, Rules = KL.Session, KL.Rules
 
 local frame, results
 local target
@@ -16,13 +17,13 @@ local reservedBy = {}
 
 local function S() return KL.DB:Session() end
 
-local function Max() return Session.Max() end
+local function Limit() return Session.Limit(target or KL.PlayerName()) end
 
 local function Add(itemID)
     itemID = KL.ItemID(itemID)
     if not itemID then return end
-    if #picks >= Max() then
-        KL:Print("Both reserves are taken. Right-click one to clear it first.")
+    if #picks >= Limit() then
+        KL:Print("All reserves are taken. Right-click one to clear it first.")
         return
     end
     picks[#picks + 1] = itemID
@@ -126,42 +127,53 @@ local function UpdateResultRow(row, entry)
     row:SetItem(entry, names and ("  |cff808080" .. table.concat(names, ", ") .. "|r") or "")
 end
 
+local function Slot(i)
+    local slot = frame.slots[i]
+    if slot then return slot end
+    slot = UI.ItemCell(frame, 30, function(self, button)
+        if button == "RightButton" and picks[i] then
+            table.remove(picks, i)
+            Picker:Refresh()
+        end
+    end)
+    slot:SetPoint("TOPLEFT", 16, TOP - (i - 1) * SLOT)
+    slot:SetPoint("RIGHT", -16, 0)
+    slot.bg = slot:CreateTexture(nil, "BACKGROUND")
+    slot.bg:SetAllPoints()
+    slot.bg:SetColorTexture(0, 0, 0, 0.35)
+    slot:SetScript("OnReceiveDrag", function()
+        local kind, itemID = GetCursorInfo()
+        if kind == "item" then
+            ClearCursor()
+            if picks[i] then picks[i] = itemID; Picker:Refresh() else Add(itemID) end
+        end
+    end)
+    slot:SetScript("OnMouseUp", function(self)
+        if GetCursorInfo() then self:GetScript("OnReceiveDrag")(self) end
+    end)
+    frame.slots[i] = slot
+    return slot
+end
+
+local function Layout(slots)
+    for i = 1, math.max(slots, #frame.slots) do Slot(i):SetShown(i <= slots) end
+    local below = TOP - slots * SLOT
+    frame.hint:SetPoint("TOPLEFT", 18, below - 2)
+    frame.search:SetPoint("TOPLEFT", 18, below - 30)
+    frame.caption:SetPoint("TOPLEFT", 18, below - 58)
+    results:SetPoint("TOPLEFT", 14, below - 74)
+    frame:SetHeight(400 + slots * SLOT)
+end
+
 local function Build()
     frame = UI.CreateWindow("KorkronLootPicker", 420, 468, "Soft Reserves")
     frame:SetFrameStrata("DIALOG")
-
     frame.slots = {}
-    for i = 1, 2 do
-        local slot = UI.ItemCell(frame, 30, function(self, button)
-            if button == "RightButton" and picks[i] then
-                table.remove(picks, i)
-                Picker:Refresh()
-            end
-        end)
-        slot:SetPoint("TOPLEFT", 16, TOP - (i - 1) * 34)
-        slot:SetPoint("RIGHT", -16, 0)
-        slot.bg = slot:CreateTexture(nil, "BACKGROUND")
-        slot.bg:SetAllPoints()
-        slot.bg:SetColorTexture(0, 0, 0, 0.35)
-        slot:SetScript("OnReceiveDrag", function()
-            local kind, itemID = GetCursorInfo()
-            if kind == "item" then
-                ClearCursor()
-                if picks[i] then picks[i] = itemID; Picker:Refresh() else Add(itemID) end
-            end
-        end)
-        slot:SetScript("OnMouseUp", function(self)
-            if GetCursorInfo() then self:GetScript("OnReceiveDrag")(self) end
-        end)
-        frame.slots[i] = slot
-    end
 
     frame.hint = UI.Text(frame, "KorkronLootFontDisableSmall", true)
-    frame.hint:SetPoint("TOPLEFT", 18, TOP - 70)
     frame.hint:SetPoint("RIGHT", -16, 0)
 
     local search = UI.EditBox(frame, 240, "KorkronLootPickerSearch")
-    search:SetPoint("TOPLEFT", 18, TOP - 98)
     search.placeholder = UI.Text(search, "KorkronLootFontDisableSmall")
     search.placeholder:SetPoint("LEFT", 6, 0)
     search.placeholder:SetText("Search items, or shift-click one")
@@ -184,11 +196,9 @@ local function Build()
     frame.search = search
 
     frame.caption = UI.Text(frame, "KorkronLootFontNormalSmall")
-    frame.caption:SetPoint("TOPLEFT", 18, TOP - 126)
     frame.caption:SetPoint("RIGHT", -16, 0)
 
     results = UI.CreateList(frame, "KorkronLootPickerResults", 24, CreateResultRow, UpdateResultRow)
-    results:SetPoint("TOPLEFT", 14, TOP - 142)
     results:SetPoint("BOTTOMRIGHT", -12, 40)
 
     frame.save = UI.Button(frame, "Save", 100, function() Picker:Save() end)
@@ -210,26 +220,32 @@ end
 function Picker:Refresh()
     if not frame or not frame:IsShown() then return end
     local s = S()
+    local key = target or KL.PlayerName()
+    local limit = Session.Limit(key)
+    Layout(limit)
     local editingOther = target and not KL.IsMe(target)
     frame.title:SetText(editingOther and ("Soft reserves: " .. target) or "Your soft reserves")
-    for i, slot in ipairs(frame.slots) do
+    for i = 1, limit do
         local id = picks[i]
         if id then
-            local double = i == 2 and picks[1] == id
-            slot:SetItem(id, double and ("  |cffffd100(both reserves: +" .. (s and s.bonus or 0) .. ")|r") or "")
+            local twice = Rules.IsSecondCopy(picks, i)
+            frame.slots[i]:SetItem(id, twice and ("  |cffffd100(reserved twice: +" .. (s and s.bonus or 0) .. ")|r") or "")
         else
-            slot:SetItem(nil, "|cff808080Reserve " .. i .. ": pick an item below|r")
+            frame.slots[i]:SetItem(nil, "|cff808080Reserve " .. i .. ": pick an item below|r")
         end
     end
     local locked = s and s.locked and not Session.IsLootMaster()
+    local extra = s and s.extra[key]
     if not s then
         frame.hint:SetText("|cffff6060No soft reserves are running in your group.|r")
+    elseif locked and extra then
+        frame.hint:SetText("|cffff6060Reserves are locked,|r but you have an extra reserve: fill your empty slots. You can't change the ones you picked.")
     elseif locked then
         frame.hint:SetText("|cffff6060Reserves are locked.|r Ask the loot master if you need a change.")
     else
-        frame.hint:SetText(string.format("Pick %d items. Picking the same item twice gives +%d on its roll. Right-click a reserve to clear it.", s.max, s.bonus))
+        frame.hint:SetText(string.format("Pick %d items. Picking the same item twice gives +%d on its roll. Right-click a reserve to clear it.", limit, s.bonus))
     end
-    frame.save:SetEnabled(s ~= nil and not locked)
+    frame.save:SetEnabled(s ~= nil and (not locked or extra ~= nil))
     local byItem = Session.ByItem()
     wipe(reservedBy)
     for _, e in ipairs(byItem) do reservedBy[e.itemID] = e.names end
