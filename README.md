@@ -2,6 +2,22 @@
 
 Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man dungeons. Type `/kl` to open it.
 
+## TL;DR
+
+### With the addon
+
+1. **Get it:** in [WowUp](https://wowup.io), choose **Install from URL**, paste `https://github.com/grimscar/KorkronLoot`, click **Import**, then **Install**.
+2. **Reserve:** when the run starts, a window pops up. Pick your 2 items, then click **Save**. Missed it? Type `/kl sr`.
+3. **Roll:** when you can roll on an item, a window pops up. Click **Main Spec** or **Off Spec** (or **Roll** if you reserved it, **Need** or **Greed** on greens).
+
+### Without the addon
+
+1. **Reserve:** when the loot master posts "Soft reserves are open" in raid chat, whisper them `!sr` and shift-click the item in: `!sr [Item]`. Do it again for your second.
+2. **Check:** whisper the loot master `!sr` to see your reserves, or `!sr clear` to start over.
+3. **Roll:** when raid chat calls a roll, do what it says: `/roll` for Main Spec, `/roll 99` for Off Spec.
+
+**Master loot runs** (raid chat says "Master loot this run"): nobody reserves. Skip the reserve step and just roll.
+
 ## How our loot works
 
 1. At the start of a run the loot master clicks **Start**. Every raider picks **2 soft reserves**. The loot master can give someone **extra reserves** (up to 2 more), even in the middle of a run.
