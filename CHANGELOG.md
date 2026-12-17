@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.2
+
+- **Greens are left to the game now.** The loot master only handles blue and better items. **Start** sets the game's loot threshold to **Rare** (whatever **Soft reserve rules for** says in Settings) when the loot master leads the group, so the game hands out greens itself. A loot master who doesn't lead is told to ask the leader.
+- This update switches everyone's **Greens below that** setting to **Leave to the game** once. To have Kor'kron Loot roll greens again (Need/Greed on BoE greens, BoP greens to the disenchanter), switch it back to **BoE roll, BoP disenchant** in Settings. Start then sets the threshold to Uncommon, as before.
+- The **Loot** tab tells you when the game's loot threshold doesn't match that setting, with a **Fix threshold** button for the group leader.
+
 ## 1.9.1
 
 - **Raid check:** Elixir of the Grizzly now counts as a warrior's Strength elixir, alongside Juju Power and Elixir of Greater Strength. They don't stack with each other.

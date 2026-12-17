@@ -424,10 +424,10 @@ local function BuildLoot(panel)
     panel.warn = UI.Text(panel, "KorkronLootFontHighlightSmall", true)
     panel.warn:SetPoint("BOTTOMLEFT", panel.de, "BOTTOMRIGHT", 12, 4)
     panel.warn:SetPoint("RIGHT", panel.rollAll, "LEFT", -110, 0)
-    panel.fixThreshold = UI.Button(panel, "Set to Uncommon", 104, function()
-        Group.SetLootThreshold(2)
+    panel.fixThreshold = UI.Button(panel, "Fix threshold", 104, function()
+        Group.SetLootThreshold((Loot.WantedThreshold()))
         KL:After(1, function() Main:Refresh() end)
-    end, "Lets greens come to the master looter so Kor'kron Loot can roll or disenchant them. Needs the group leader.")
+    end, "Sets the game's loot threshold to match \"Greens below that\" in Settings: Uncommon when Kor'kron Loot rolls greens, otherwise the soft reserve quality, so the game handles everything below it. Needs the group leader.")
     panel.fixThreshold:SetPoint("RIGHT", panel.rollAll, "LEFT", -4, 0)
 
     panel.empty = UI.Text(panel, "KorkronLootFontDisable", true)
@@ -448,10 +448,13 @@ local function RefreshLoot(panel)
     panel.de:SetText(KL.db.settings.disenchanter or "|cff808080choose...|r")
     panel.rollAll:SetShown(handling and #items > 0)
     local threshold = Group.LootThreshold()
-    local blocked = handling and KL.db.settings.greens == "ROLL" and threshold and threshold > 2
+    local want, wantName = Loot.WantedThreshold()
+    local blocked = handling and threshold and threshold ~= want
     panel.warn:SetShown(blocked and true or false)
     panel.fixThreshold:SetShown((blocked and Group.IAmLeader()) and true or false)
-    if blocked then panel.warn:SetText("|cffff6060The game's loot threshold skips greens.|r") end
+    if blocked then panel.warn:SetText("|cffff6060Loot threshold should be " .. wantName .. ".|r") end
+    local greens = KL.db.settings.greens == "ROLL" and "greens get Need/Greed (BoE) or go to the disenchanter (BoP)"
+        or "the game handles greens itself"
     if Rolls.Queued() > 0 then panel.rollAll:SetText("Rolling (" .. Rolls.Queued() .. " left)") else panel.rollAll:SetText("Roll all") end
 
     if #items > 0 then
@@ -467,9 +470,9 @@ local function RefreshLoot(panel)
                 panel.empty:SetText("Only the master looter hands out loot. Rolls pop up for you, and winners are posted in group chat.")
             end
         elseif Session.NoReserves() then
-            panel.empty:SetText("Open a corpse to see its loot here.\nClick Request rolls next to an item, then Give it to a player from its rolls. Greens get Need/Greed (BoE) or go to the disenchanter (BoP).")
+            panel.empty:SetText("Open a corpse to see its loot here.\nClick Request rolls next to an item, then Give it to a player from its rolls; " .. greens .. ".")
         else
-            panel.empty:SetText("Open a corpse to see its loot here.\nBlue and better use soft reserve rules; greens get Need/Greed (BoE) or go to the disenchanter (BoP).")
+            panel.empty:SetText("Open a corpse to see its loot here.\nBlue and better use soft reserve rules; " .. greens .. ".")
         end
         panel.empty:Show()
     end
@@ -614,7 +617,7 @@ local function BuildSettings(panel)
         return KL.db.settings.greens == "ROLL" and "BoE roll, BoP disenchant" or "Leave to the game"
     end, function()
         KL.db.settings.greens = KL.db.settings.greens == "ROLL" and "GAME" or "ROLL"
-    end, "BoE greens get a Need/Greed roll; bind-on-pickup greens go to the disenchanter. Needs the game's loot threshold at Uncommon (set at Start when you lead).")
+    end, "Leave to the game: the game's loot threshold goes to the soft reserve quality, so the game handles greens and only better items come to you. BoE roll, BoP disenchant: the threshold goes to Uncommon, BoE greens get a Need/Greed roll and bind-on-pickup greens go to the disenchanter. Start sets the threshold when you lead.")
     Number("Double reserve bonus", "doubleBonus", 0, 50, 5, "added to the roll",
         "Added to a soft reserve roll when someone put both reserves on that item. Applies to runs started after the change.")
 

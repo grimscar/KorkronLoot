@@ -9,6 +9,13 @@ Loot.drops = {}
 Loot.open = false
 local carried = {}
 
+local QUALITY_NAMES = { [2] = "Uncommon", [3] = "Rare", [4] = "Epic" }
+
+function Loot.WantedThreshold()
+    local quality = KL.db.settings.greens == "ROLL" and 2 or KL.db.settings.threshold
+    return quality, QUALITY_NAMES[quality]
+end
+
 local function Number(value)
     if type(value) == "number" and KL.Readable(value) then return value end
 end

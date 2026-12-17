@@ -8,7 +8,7 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 
 1. **Get it:** in [WowUp](https://wowup.io), choose **Install from URL**, paste `https://github.com/grimscar/KorkronLoot`, click **Import**, then **Install**.
 2. **Reserve:** when the run starts, a window pops up. Pick your 2 items, then click **Save**. Missed it? Type `/kl sr`.
-3. **Roll:** when you can roll on an item, a window pops up. Click **Main Spec** or **Off Spec** (or **Roll** if you reserved it, **Need** or **Greed** on greens).
+3. **Roll:** when you can roll on an item, a window pops up. Click **Main Spec** or **Off Spec** (or **Roll** if you reserved it). Greens are left to the game.
 
 ### Without the addon
 
@@ -27,6 +27,8 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
    - **Nobody reserved it:** free roll. **Main Spec** (`/roll`) beats **Off Spec** (`/roll 99`).
    - **Nobody rolls:** it goes to the disenchanter.
 3. Ties re-roll between the tied players. Once you win a reserved item, that reserve is used up.
+
+**Greens** are left to the game: the loot master only handles blue and better items.
 
 **Master loot runs** (for raids whose loot nobody knows yet): nobody reserves. The loot master asks for rolls on each item, **Main Spec** (`/roll`) or **Off Spec** (`/roll 99`), and gives it to the player they pick.
 
@@ -51,12 +53,12 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 - The **Rolls** list next to the items shows every roll on an item as it comes in, highest first, with Main Spec before Off Spec, and a **Give** button next to each player. Click an item to see its rolls.
 - **Master loot runs:** set **Soft reserves** to **Off: master loot** in Settings before you click **Start**. Nobody reserves; click **Request rolls** next to an item, watch the Rolls list, then **Give** it to the player you pick. Turn soft reserves back on for runs with reserves.
 - Choose the **disenchanter** at the bottom of the Loot tab.
-- **Greens:** blue and better use soft reserves; greens go to the master looter too.
-  - When you open a corpse, BoP greens go to the disenchanter and BoE greens start a Need/Greed roll on their own. You can close the corpse and keep killing.
-  - Green rolls run side by side, each numbered (#1, #2, ...).
-  - Raiders with the addon click Need or Greed. Without it, they type the ranged roll from the announcement (#1: Need `/roll 101 200`, Greed `/roll 201 300`) or whisper you "need 1".
-  - Reopen corpses later and every finished green is handed out automatically.
-  - At Start the addon sets the game's loot threshold to Uncommon if you lead the group, so greens come to you.
+- **Greens are left to the game.** At **Start** the addon sets the game's loot threshold to **Rare** (or whatever **Soft reserve rules for** says in Settings) if you lead the group. The game then hands out greens itself, and only blue and better come to you. If the threshold is ever wrong, the Loot tab says so, with a **Fix threshold** button.
+  - **To have Kor'kron Loot run greens instead,** set **Greens below that** to **BoE roll, BoP disenchant** in Settings. Start then sets the threshold to Uncommon, so greens come to you:
+    - When you open a corpse, BoP greens go to the disenchanter and BoE greens start a Need/Greed roll on their own. You can close the corpse and keep killing.
+    - Green rolls run side by side, each numbered (#1, #2, ...).
+    - Raiders with the addon click Need or Greed. Without it, they type the ranged roll from the announcement (#1: Need `/roll 101 200`, Greed `/roll 201 300`) or whisper you "need 1".
+    - Reopen corpses later and every finished green is handed out automatically.
 - **Roll all** at the bottom of the Loot tab rolls for everything left on the corpse, one item after another.
 - The **Trades** tab lists every item that can still be traded, who holds it and how long is left. This works for raiders running the addon, and only if the game gives a trade window.
 - When you click Start inside a dungeon or raid, its **loot table** is picked for you, if you have AtlasLoot installed. Raiders don't need AtlasLoot themselves. Use **Loot table** to choose another instance, for example when you start outside the entrance.

@@ -91,6 +91,21 @@ local function Notify(name, text)
     end
 end
 
+local function MatchLootThreshold()
+    if not Group.IsMasterLooting() then return end
+    local current = Group.LootThreshold()
+    local want, name = KL.Loot.WantedThreshold()
+    if not current or current == want then return end
+    local why = KL.db.settings.greens == "ROLL" and "greens come to you for Need/Greed and disenchanting"
+        or string.format("the game handles lower items and only %s and better come to you", name)
+    if Group.IAmLeader() then
+        Group.SetLootThreshold(want)
+        KL:Print("Set the loot threshold to %s so %s.", name, why)
+    else
+        KL:Print("Ask the group leader to set the loot threshold to %s so %s.", name, why)
+    end
+end
+
 function Session.Start()
     if S() then
         KL:Print("Soft reserves are already running. End them first.")
@@ -115,17 +130,7 @@ function Session.Start()
     end
     KL:Fire("SESSION_UPDATED")
     KL.Attendance.Sample()
-    if KL.db.settings.greens == "ROLL" and Group.IsMasterLooting() then
-        local current = Group.LootThreshold()
-        if current and current > 2 then
-            if Group.IAmLeader() then
-                Group.SetLootThreshold(2)
-                KL:Print("Set the loot threshold to Uncommon so greens come to you for Need/Greed and disenchanting.")
-            else
-                KL:Print("Ask the group leader to set the loot threshold to Uncommon, or greens won't reach you.")
-            end
-        end
-    end
+    MatchLootThreshold()
     KL.LootTables.AutoPick(function(tbl)
         if S() ~= s then return end
         if tbl then Session.SetLootTable(tbl) end

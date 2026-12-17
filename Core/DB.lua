@@ -15,7 +15,7 @@ local DEFAULTS = {
     maxReserves = 2,
     softReserves = true,
     threshold = 3,
-    greens = "ROLL",
+    greens = "GAME",
     greenRollTime = 60,
     autoGreenRolls = true,
     autoGiveGreens = true,
@@ -51,6 +51,10 @@ function DB:Init()
     if not db.settings.greenRollsSideBySide then
         db.settings.greenRollsSideBySide = true
         if db.settings.greenRollTime == 10 then db.settings.greenRollTime = 60 end
+    end
+    if not db.settings.greensLeftToGame then
+        db.settings.greensLeftToGame = true
+        db.settings.greens = "GAME"
     end
     db.history = db.history or {}
     db.zoneLoot = db.zoneLoot or {}
