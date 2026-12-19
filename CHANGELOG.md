@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.10.0
+
+- **Only the Master Looter can start a run now,** with soft reserves or without. Form the party or raid, set the loot method to **Master Looter**, then that person opens `/kl` and clicks **Start**. Anyone else gets a warning that they aren't the Master Looter, and before the loot method is set that's everyone. Starting a run on your own isn't possible any more either.
+- **Fixed: someone else's run could take over the raid.** If a raider came with a run of their own still open, they never got the raid's run. If they were a raid assistant too, everyone else's addon jumped to their run and back whenever somebody joined or zoned in, and reserves ended up in the wrong run. Now everyone's addon follows the Master Looter's run and no other, and your own run closes when you join a group whose Master Looter has one.
+  - **Everyone needs this update for it to work.** Raiders on 1.9.2 or older can still be taken over by somebody's old run. The loot master's chat then says whose it is, and what they should type.
+  - **If someone else becomes Master Looter during a run,** raiders keep the run they have. People who join get it once the loot master is Master Looter again.
+- **People who join late can reserve right away.** While reserves are open:
+  - **With the addon,** the reserve window pops up when they join. If reserves are locked at that moment, it pops up when the loot master unlocks them.
+  - **Without the addon,** the loot master's addon whispers them, about half a minute after they join, to whisper back `!sr` with their items shift-clicked in. Each person gets it once per run. Turning off **Post rolls and winners in party/raid chat** in Settings stops it.
+- **An extra reserve tells the raider.** Whoever the loot master gives an extra reserve gets a whisper, and their reserve window opens with the new slot. If it was already open, it keeps what they had picked so far.
+- **New in Settings: Reserves per raider.** The loot master can set how many soft reserves everyone gets, from 1 to 5 (2 as before). It counts from the next **Start**.
+- **A run nobody ended closes by itself after 12 hours.** Before, your own forgotten run kept your addon from joining the next raid's reserves, and it kept recording attendance.
+- **Fixed: coming back to the raid could cost you your reserves.** If you left the group and came back, the reserve window showed empty slots, and clicking **Save** then cleared what you had picked. Now it shows your reserves.
+- **Fixed: joining during a boss fight.** The game holds back addon messages while the loot master is in a boss fight, and the addon lost them: whoever joined then never got the run. They now go out when the fight is over, and so do the addon's chat lines.
+- **Fixed, in big raids:** while the addon was still catching a late joiner up, older information could arrive last. An extra reserve disappeared again, locked reserves showed as open, or the loot table switched back.
+
 ## 1.9.2
 
 - **Greens are left to the game now.** The loot master only handles blue and better items. **Start** sets the game's loot threshold to **Rare** (whatever **Soft reserve rules for** says in Settings) when the loot master leads the group, so the game hands out greens itself. A loot master who doesn't lead is told to ask the leader.

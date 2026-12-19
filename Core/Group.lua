@@ -114,9 +114,14 @@ function Group.LootMethod()
 end
 
 function Group.MasterLooter(members)
+    local method, _, raidID = Group.LootMethod()
+    if method ~= "master" then return nil end
+    local indexed
     for _, m in ipairs(members or Group.Members()) do
         if m.isML then return m.name end
+        if raidID and m.unit == "raid" .. raidID then indexed = m.name end
     end
+    return indexed
 end
 
 function Group.IsMasterLooting()
@@ -126,6 +131,18 @@ end
 function Group.IAmMasterLooter(members)
     local ml = Group.MasterLooter(members)
     return ml ~= nil and KL.IsMe(ml)
+end
+
+function Group.OtherMasterLooter()
+    local ml = Group.MasterLooter()
+    return ml and not KL.IsMe(ml) and ml or nil
+end
+
+function Group.RunsLoot(name)
+    if not Group.IsMasterLooting() then return false end
+    local members = Group.Members()
+    local m, ml = Group.Find(name, members), Group.MasterLooter(members)
+    return m ~= nil and (m.name == ml or not ml and m.rank == 2)
 end
 
 local LOWEST_OFFICER_RANK = "hearth-caller"
@@ -222,6 +239,29 @@ function Group.SplitChat(text, limit)
     return lines
 end
 
+function Group.ChatLocked()
+    return Flag(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown())
+end
+
+local LOCKED_RETRY = 5
+local unsent = {}
+
+local function SendChat()
+    if Group.ChatLocked() then
+        KL:After(LOCKED_RETRY, SendChat)
+        return
+    end
+    local lines = unsent
+    unsent = {}
+    for _, l in ipairs(lines) do SendChatMessage(l.text, l.channel, nil, l.target) end
+end
+
+local function Say(text, channel, target)
+    local waiting = #unsent > 0
+    for _, line in ipairs(Group.SplitChat(text)) do unsent[#unsent + 1] = { text = line, channel = channel, target = target } end
+    if not waiting then SendChat() end
+end
+
 function Group.Announce(text, warn)
     local channel = Group.Channel()
     if not channel or not KL.db.settings.announce then
@@ -229,9 +269,9 @@ function Group.Announce(text, warn)
         return
     end
     if warn and KL.db.settings.raidWarning and Group.CanRaidWarn() then channel = "RAID_WARNING" end
-    for _, line in ipairs(Group.SplitChat(text)) do SendChatMessage(line, channel) end
+    Say(text, channel)
 end
 
 function Group.Whisper(target, text)
-    for _, line in ipairs(Group.SplitChat(text)) do SendChatMessage(line, "WHISPER", nil, target) end
+    Say(text, "WHISPER", target)
 end

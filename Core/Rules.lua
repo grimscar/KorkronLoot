@@ -60,6 +60,10 @@ function Rules.Narrow(decision, taken)
     return Decision(left)
 end
 
+function Rules.ItemCount(n)
+    return n == 1 and "1 item" or n .. " items"
+end
+
 function Rules.CheckReserves(items, max)
     local out, copies = {}, {}
     for _, id in ipairs(items or {}) do
@@ -71,7 +75,7 @@ function Rules.CheckReserves(items, max)
         end
     end
     if #out > max then
-        return nil, "You can only reserve " .. max .. " items."
+        return nil, "You can only reserve " .. Rules.ItemCount(max) .. "."
     end
     for _, n in pairs(copies) do
         if n > 2 then return nil, "You can reserve an item at most twice." end

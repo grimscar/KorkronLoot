@@ -18,7 +18,7 @@ local PRIORITIES = { "ALERT", "NORMAL", "BULK" }
 local queues = { ALERT = {}, NORMAL = {}, BULK = {} }
 local bucket = BURST
 
-local THROTTLED = { [3] = true, [8] = true }
+local TRY_AGAIN = { [3] = true, [8] = true, [11] = true }
 
 local function RawSend(msg, channel)
     if C_ChatInfo and C_ChatInfo.SendAddonMessage then
@@ -43,7 +43,7 @@ pump:SetScript("OnUpdate", function(self, elapsed)
                 table.remove(q, 1)
             else
                 local result = RawSend(item.msg, channel)
-                if type(result) == "number" and THROTTLED[result] then
+                if type(result) == "number" and TRY_AGAIN[result] then
                     bucket = 0
                     return
                 end
@@ -68,6 +68,33 @@ function Comm:Send(msg, prio, channel)
     table.insert(queues[prio] or queues.NORMAL, { msg = msg, channel = channel })
     pump:Show()
     return true
+end
+
+local function StartsWith(item, head)
+    return string.sub(item.msg, 1, #head) == head
+end
+
+local function IsWaiting(head)
+    for _, q in pairs(queues) do
+        for _, item in ipairs(q) do
+            if StartsWith(item, head) then return true end
+        end
+    end
+    return false
+end
+
+function Comm:Unqueue(head)
+    for _, q in pairs(queues) do
+        for i = #q, 1, -1 do
+            if StartsWith(q[i], head) then table.remove(q, i) end
+        end
+    end
+end
+
+function Comm:SendLatest(head, rest, prio)
+    if prio == "BULK" and IsWaiting(head) then return end
+    self:Unqueue(head)
+    self:Send(head .. rest, prio)
 end
 
 function Comm:SendList(head, entries, sep, prio, channel)
@@ -134,6 +161,8 @@ function Comm.Split(msg)
     end
 end
 
+Comm.heard = {}
+
 function Comm.Dispatch(msg, sender, channel)
     local name = KL.NameKey(sender)
     if not name or not KL.db then return end
@@ -141,6 +170,7 @@ function Comm.Dispatch(msg, sender, channel)
         KL.LearnPlayerName(name)
         return
     end
+    Comm.heard[name] = true
     local guildCommand = string.sub(msg, 1, 1) == "G"
     if (channel == "GUILD") ~= guildCommand then return end
     local fields = Comm.Split(msg)

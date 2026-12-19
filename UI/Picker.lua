@@ -217,8 +217,23 @@ local function Build()
     end
 end
 
+local loaded = ""
+
+local function LoadPicks()
+    local s = S()
+    wipe(picks)
+    for _, id in ipairs(s and s.reserves[target or KL.PlayerName()] or {}) do picks[#picks + 1] = id end
+    loaded = table.concat(picks, ",")
+end
+
+local function OpenHint(limit, bonus)
+    local twice = limit > 1 and string.format(" Picking the same item twice gives +%d on its roll.", bonus) or ""
+    return "Pick " .. Rules.ItemCount(limit) .. "." .. twice .. " Right-click a reserve to clear it."
+end
+
 function Picker:Refresh()
     if not frame or not frame:IsShown() then return end
+    if table.concat(picks, ",") == loaded then LoadPicks() end
     local s = S()
     local key = target or KL.PlayerName()
     local limit = Session.Limit(key)
@@ -243,7 +258,7 @@ function Picker:Refresh()
     elseif locked then
         frame.hint:SetText("|cffff6060Reserves are locked.|r Ask the loot master if you need a change.")
     else
-        frame.hint:SetText(string.format("Pick %d items. Picking the same item twice gives +%d on its roll. Right-click a reserve to clear it.", limit, s.bonus))
+        frame.hint:SetText(OpenHint(limit, s.bonus))
     end
     frame.save:SetEnabled(s ~= nil and (not locked or extra ~= nil))
     local byItem = Session.ByItem()
@@ -274,14 +289,10 @@ function Picker:Open(name)
     if not frame then Build() end
     target = name and KL.NameKey(name) or nil
     if target and KL.IsMe(target) then target = nil end
-    wipe(picks)
-    local s = S()
-    local key = target or KL.PlayerName()
-    if s then
-        for _, id in ipairs(s.reserves[key] or {}) do picks[#picks + 1] = id end
-    end
+    LoadPicks()
     frame.search:SetText("")
     query = ""
+    local s = S()
     if s then
         for id in pairs(KL.LootTables.SessionItems(s)) do
             if not KL.ItemInfo(id) then KL.PrimeItem(id) end
@@ -289,6 +300,10 @@ function Picker:Open(name)
     end
     frame:Show()
     self:Refresh()
+end
+
+function Picker:OpenUnlessOpen()
+    if not (frame and frame:IsShown()) then self:Open() end
 end
 
 function Picker:Hide()

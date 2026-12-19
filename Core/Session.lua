@@ -24,6 +24,10 @@ function Session.IsLootMaster()
     return s ~= nil and KL.IsMe(s.ml)
 end
 
+local function RunsHere()
+    return Session.IsLootMaster() and not Group.OtherMasterLooter()
+end
+
 function Session.Locked()
     local s = S()
     return s ~= nil and s.locked
@@ -47,16 +51,25 @@ local function ParseIds(text)
     return out
 end
 
+local function State(s)
+    local counts = (s.counts == true and "1") or (s.counts == false and "0") or ""
+    return table.concat({ s.ml, s.max, s.bonus, s.locked and 1 or 0, s.zone or "", KL.version, counts }, "^")
+end
+
 local function SendState(prio)
     local s = S()
-    local counts = (s.counts == true and "1") or (s.counts == false and "0") or ""
-    Comm:Send(table.concat({ "S", s.id, s.ml, s.max, s.bonus, s.locked and 1 or 0, s.zone or "", KL.version, counts }, "^"), prio or "ALERT")
+    Comm:SendLatest("S^" .. s.id .. "^", State(s), prio or "ALERT")
 end
 Session.SendState = SendState
 
+local function AskByName(names)
+    local s = S()
+    Comm:SendList("S^" .. s.id .. "^" .. State(s) .. "^", names, ",", "NORMAL")
+end
+
 local function SendReserves(name, prio)
     local s = S()
-    Comm:Send(table.concat({ "A", s.id, name, s.classes[name] or "", IdList(s.reserves[name]), s.extra[name] or "" }, "^"), prio or "NORMAL")
+    Comm:SendLatest(table.concat({ "A", s.id, name }, "^") .. "^", table.concat({ s.classes[name] or "", IdList(s.reserves[name]), s.extra[name] or "" }, "^"), prio or "NORMAL")
 end
 
 local function SendTable(prio)
@@ -69,10 +82,14 @@ local function SendTable(prio)
     end
 end
 
+local askers = {}
+
 local function SendAll()
     local s = S()
     if not s then return end
     SendState("NORMAL")
+    for name in pairs(askers) do SendReserves(name) end
+    wipe(askers)
     if s.lootTable then SendTable("BULK") end
     for name in pairs(s.reserves) do SendReserves(name, "BULK") end
     for name in pairs(s.extra) do
@@ -106,28 +123,40 @@ local function MatchLootThreshold()
     end
 end
 
+local function AnnounceStart(s)
+    if s.max == 0 then
+        Group.Announce("Master loot this run, no soft reserves: I'll ask for rolls on each item. /roll for Main Spec, /roll 99 for Off Spec.", true)
+        return
+    end
+    local twice = s.max > 1 and string.format(" Reserving the same item twice gives +%d on that roll.", s.bonus) or ""
+    Group.Announce(string.format("Soft reserves are open: pick %s with Kor'kron Loot (/kl) or whisper me \"!sr [item]\".%s", Rules.ItemCount(s.max), twice), true)
+end
+
+local function HowToStart()
+    if not Group.InGroup() then return "Form the party or raid first, then set its loot method to Master Looter." end
+    local ml = Group.MasterLooter()
+    if ml then return "In this group that's " .. ml .. "." end
+    return "The group leader sets the loot method to Master Looter first."
+end
+
 function Session.Start()
-    if S() then
-        KL:Print("Soft reserves are already running. End them first.")
+    local me, s = KL.PlayerName(), S()
+    if not Group.RunsLoot(me) then
+        KL:Fire("START_REFUSED", HowToStart())
         return false
     end
-    local me = KL.PlayerName()
-    if Group.InGroup() and not Group.IsManager(me) then
-        KL:Print("Only the group leader, a raid assistant or the master looter can start soft reserves.")
+    if s then
+        KL:Print("%s's loot run is still open. If it's over, type /kl end, then start yours.", s.ml)
         return false
     end
-    local s = DB.NewSession(time(), me)
+    s = DB.NewSession(time(), me)
     s.zone = GetRealZoneText and GetRealZoneText() or nil
     s.max = KL.db.settings.softReserves and KL.db.settings.maxReserves or 0
     s.bonus = KL.db.settings.doubleBonus
     KL.db.session = s
     KL.Loot.ClearCarried()
     SendState()
-    if s.max == 0 then
-        Group.Announce("Master loot this run, no soft reserves: I'll ask for rolls on each item. /roll for Main Spec, /roll 99 for Off Spec.", true)
-    else
-        Group.Announce(string.format("Soft reserves are open: pick %d items with Kor'kron Loot (/kl) or whisper me \"!sr [item]\". Reserving the same item twice gives +%d on that roll.", s.max, s.bonus), true)
-    end
+    AnnounceStart(s)
     KL:Fire("SESSION_UPDATED")
     KL.Attendance.Sample()
     MatchLootThreshold()
@@ -171,6 +200,7 @@ function Session.SetLootTable(tbl)
     if not s or not Session.IsLootMaster() then return end
     s.instance = tbl and tbl.name or nil
     s.lootTable = tbl and tbl.bosses or nil
+    Comm:Unqueue("T^" .. s.id .. "^")
     SendTable("NORMAL")
     KL:Fire("SESSION_UPDATED")
 end
@@ -187,6 +217,25 @@ function Session.End()
     KL.Loot.ClearCarried()
     KL:Fire("SESSION_UPDATED")
     KL:After(10, function() KL.Ledger.SendManifest() end)
+end
+
+local FORGOTTEN_AFTER = 12 * 3600
+local GUILD_INFO_WAIT = 10
+
+local function Close(s, ifMine)
+    if KL.IsMe(s.ml) then
+        KL:Print(ifMine, date("%b %d", s.started))
+        KL:After(GUILD_INFO_WAIT, function() KL.Attendance.Finish(s) end)
+    end
+    DB:Archive()
+end
+
+function Session.CloseForgotten()
+    local s = S()
+    if not s or time() - s.started < FORGOTTEN_AFTER then return false end
+    Close(s, "You never ended your run from %s, so it's closed now.")
+    KL.Loot.ClearCarried()
+    return true
 end
 
 local function CheckChange(s, name, items, byLootMaster)
@@ -238,6 +287,17 @@ function Session.Request(items)
     return true
 end
 
+local function TellExtra(name, limit)
+    local text = string.format("an extra soft reserve, %d in all: pick it with Kor'kron Loot (/kl sr) or whisper me \"!sr [item]\".", limit)
+    Group.Announce(name .. " gets " .. text)
+    if KL.IsMe(name) then
+        KL:Fire("PICK_RESERVES")
+        return
+    end
+    local member = Group.Find(name)
+    if member and member.online then Group.Whisper(name, "You get " .. text) end
+end
+
 function Session.GiveExtra(name, change)
     local s = S()
     if not s or not Session.IsLootMaster() or s.max == 0 then return false end
@@ -252,7 +312,7 @@ function Session.GiveExtra(name, change)
     s.extra[name] = extra > 0 and extra or nil
     SendReserves(name)
     if change > 0 then
-        Group.Announce(string.format("%s gets an extra soft reserve, %d in all: pick it with Kor'kron Loot (/kl sr) or whisper me \"!sr [item]\".", name, limit))
+        TellExtra(name, limit)
     else
         Group.Announce(string.format("%s's extra soft reserve is taken back: %d in all.", name, limit))
     end
@@ -346,6 +406,11 @@ local function ReserveSummary(name)
     return "Your soft reserves: " .. table.concat(parts, ", ")
 end
 
+local function ReserveHelp(limit, bonus)
+    local twice = limit > 1 and ", the same item twice gives +" .. bonus or ""
+    return string.format("Whisper \"!sr [item link]\" to reserve (up to %d%s), \"!sr\" to see yours, \"!sr clear\" to start over.", limit, twice)
+end
+
 function Session.HandleWhisper(text, sender)
     text, sender = KL.Text(text), KL.Text(sender)
     if not text or not sender then return end
@@ -368,7 +433,7 @@ function Session.HandleWhisper(text, sender)
         Group.Whisper(sender, ReserveSummary(name))
         return
     elseif lower == "help" then
-        Group.Whisper(sender, string.format("Whisper \"!sr [item link]\" to reserve (up to %d, the same item twice gives +%d), \"!sr\" to see yours, \"!sr clear\" to start over.", Session.Limit(name), s.bonus))
+        Group.Whisper(sender, ReserveHelp(Session.Limit(name), s.bonus))
         return
     end
 
@@ -390,7 +455,7 @@ function Session.HandleWhisper(text, sender)
         for _, id in ipairs(added) do items[#items + 1] = id end
         local limit = Session.Limit(name)
         if #items > limit then
-            Group.Whisper(sender, string.format("You can only reserve %d items.%s", limit, s.locked and "" or " Whisper \"!sr clear\" to start over."))
+            Group.Whisper(sender, string.format("You can only reserve %s.%s", Rules.ItemCount(limit), s.locked and "" or " Whisper \"!sr clear\" to start over."))
             return
         end
     end
@@ -403,9 +468,85 @@ KL:RegisterEvent("CHAT_MSG_WHISPER", function(text, sender)
     Session.HandleWhisper(text, sender)
 end)
 
+local NEWCOMER_CHECK, ANSWER_TIME, ASKS = 3, 10, 2
+local seen, seenRun = {}, nil
+local otherRuns = {}
+
+local function TellOtherRun(name)
+    local id = S().id
+    if otherRuns[name] == id then return end
+    otherRuns[name] = id
+    KL:Print("%s has Kor'kron Loot, but it isn't picking up your run. They probably still have a run of their own open, which can also pull raiders on 1.9.2 or older away from yours. Ask them to type /kl end, then /reload.", name)
+end
+
+local function OnlineNow()
+    local names = {}
+    for _, m in ipairs(Group.Members()) do
+        if m.online then names[m.name] = true end
+    end
+    return names
+end
+
+local function WithoutAddon(s, name)
+    if s.told[name] or s.reserves[name] then return false end
+    if not Comm.heard[name] then return true end
+    s.told[name] = true
+    TellOtherRun(name)
+    return false
+end
+
+local function CheckNewcomers(s, members)
+    local now, here, silent, without = GetTime(), {}, {}, nil
+    for _, m in ipairs(members) do
+        if m.online and not KL.IsMe(m.name) then
+            local n = seen[m.name] or { since = now, asked = 0, hello = seenRun ~= s.id and s.told[m.name] }
+            here[m.name] = n
+            local waited = not n.hello and now - n.since >= ANSWER_TIME * (n.asked + 1)
+            if waited and n.asked < ASKS then
+                n.asked = n.asked + 1
+                silent[#silent + 1] = m.name
+            elseif waited and WithoutAddon(s, m.name) then
+                without = without or m.name
+            end
+        end
+    end
+    seen, seenRun = here, s.id
+    if #silent > 0 then AskByName(silent) end
+    return without
+end
+
+local function HowToReserve(limit)
+    return string.format("Soft reserves are open, and I don't detect the Kor'kron Loot addon on you. Whisper me !sr and shift-click your %s in: !sr%s",
+        limit == 1 and "item" or limit .. " items", string.rep(" [item]", limit))
+end
+
+local function TellNewcomer()
+    if not RunsHere() then return end
+    local s, members = S(), Group.Members()
+    if #members == 0 then return end
+    s.told = s.told or OnlineNow()
+    local name = CheckNewcomers(s, members)
+    if not name or s.max == 0 or s.locked or not KL.db.settings.announce or Group.ChatLocked() then return end
+    s.told[name] = true
+    Group.Whisper(name, HowToReserve(Session.Limit(name)))
+end
+
+local function NewcomerTick()
+    KL:After(NEWCOMER_CHECK, NewcomerTick)
+    TellNewcomer()
+end
+KL:After(NEWCOMER_CHECK, NewcomerTick)
+
 local function FromLootMaster(name, id)
     local s = S()
     return s ~= nil and tostring(s.id) == tostring(id) and KL.SameName(s.ml, name)
+end
+
+local function NamesMe(list)
+    for name in string.gmatch(list or "", "[^,]+") do
+        if KL.IsMe(name) then return true end
+    end
+    return false
 end
 
 Comm:RegisterHandler("S", function(name, f)
@@ -413,8 +554,11 @@ Comm:RegisterHandler("S", function(name, f)
     local s = S()
     if not id then return end
     if not (s and tostring(s.id) == tostring(id)) then
-        if Session.IsLootMaster() or not Group.IsManager(name) then return end
-        if s then DB:Archive() end
+        if not Group.RunsLoot(name) then
+            if RunsHere() then TellOtherRun(name) end
+            return
+        end
+        if s then Close(s, name .. " is the Master Looter here, so your own run from %s is closed.") end
         s = DB.NewSession(id, KL.NameKey(f[3]) or name)
         KL.db.session = s
         KL.Loot.ClearCarried()
@@ -427,6 +571,7 @@ Comm:RegisterHandler("S", function(name, f)
     elseif not FromLootMaster(name, id) then
         return
     end
+    local unlocked = s.locked and f[6] ~= "1"
     s.max = tonumber(f[4]) or s.max
     s.bonus = tonumber(f[5]) or s.bonus
     s.locked = f[6] == "1"
@@ -437,6 +582,8 @@ Comm:RegisterHandler("S", function(name, f)
         KL:Print("A newer version (%s) is in use by the loot master.", f[8])
     end
     KL:Fire("SESSION_UPDATED")
+    if unlocked and not s.reserves[KL.PlayerName()] then KL:Fire("PICK_RESERVES") end
+    if NamesMe(f[10]) then Session.Ask() end
 end)
 
 Comm:RegisterHandler("A", function(name, f)
@@ -447,9 +594,11 @@ Comm:RegisterHandler("A", function(name, f)
     local list = ParseIds(f[5])
     s.reserves[target] = (#list > 0) and list or nil
     if f[4] ~= "" then s.classes[target] = f[4] end
-    local extra = tonumber(f[6])
+    local had, extra = s.extra[target] or 0, tonumber(f[6])
     s.extra[target] = (extra and extra >= 1) and math.min(math.floor(extra), Session.MAX_EXTRA) or nil
     KL:Fire("SESSION_UPDATED")
+    local gained = (s.extra[target] or 0) > had
+    if gained and KL.IsMe(target) and #list < Session.Limit(target) then KL:Fire("PICK_RESERVES") end
 end)
 
 Comm:RegisterHandler("W", function(name, f)
@@ -496,8 +645,14 @@ Comm:RegisterHandler("T", function(name, f)
     KL:Throttle("lootTableArrived", 0.5, function() KL:Fire("SESSION_UPDATED") end)
 end)
 
-Comm:RegisterHandler("Q", function()
-    if not Session.IsLootMaster() then return end
+Comm:RegisterHandler("Q", function(name)
+    if not RunsHere() then return end
+    local s = S()
+    local member = Group.Find(name)
+    if member then name = member.name end
+    askers[name] = true
+    seen[name] = { hello = true }
+    if s.told then s.told[name] = true end
     KL:Debounce("sendAll", 2, SendAll)
 end)
 
@@ -518,8 +673,15 @@ Comm:RegisterHandler("N", function(name, f)
     KL:Print(f[3] or "")
 end)
 
+local ANSWER_WAIT = 15
+
+local function TellNotMasterLooter()
+    local ml = Session.IsLootMaster() and Group.OtherMasterLooter()
+    if ml then KL:Print("%s is the Master Looter now. People who join don't get your loot run until you're Master Looter again.", ml) end
+end
+
 function Session.Ask()
-    if Group.InGroup() and not Session.IsLootMaster() then
-        KL:Throttle("ask", 10, function() Comm:Send("Q", "NORMAL") end)
-    end
+    if not Group.InGroup() or RunsHere() then return end
+    KL:Throttle("ask", 10, function() Comm:Send("Q", "NORMAL") end)
+    KL:Debounce("notMasterLooter", ANSWER_WAIT, TellNotMasterLooter)
 end

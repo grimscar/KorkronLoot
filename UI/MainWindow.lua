@@ -161,7 +161,7 @@ local function BuildReserves(panel)
 end
 
 local function ReserveColumns(panel, rows)
-    reserveColumns = 2
+    reserveColumns = math.max(1, Session.Limit())
     for _, row in ipairs(rows) do
         reserveColumns = math.max(reserveColumns, Session.Limit(row.name), #row.items)
     end
@@ -184,8 +184,8 @@ local function RefreshReserves(panel)
     ReserveColumns(panel, rows)
     reserveList:SetItems(rows)
     if not S() then
-        panel.empty:SetText(Group.InGroup() and "No soft reserves are running.\nThe group leader or master looter can start them with \"Start\"."
-            or "Join a party or raid to soft reserve.\nYou can also click \"Start\" on your own to try things out.")
+        panel.empty:SetText(Group.InGroup() and "No soft reserves are running.\nOnce the loot method is Master Looter, the Master Looter starts them with \"Start\"."
+            or "Join a party or raid to soft reserve.\nThe group's Master Looter starts the run.")
         panel.empty:Show()
     elseif noReserves then
         panel.empty:SetText(Session.NO_RESERVES)
@@ -610,6 +610,8 @@ local function BuildSettings(panel)
     end, function()
         KL.db.settings.softReserves = not KL.db.settings.softReserves
     end, "Off: Start opens a run without reserves. You click Request rolls next to each item and Give it to the player you pick from its rolls. Attendance and Guild Loot work the same. Applies to runs started after the change.")
+    Number("Reserves per raider", "maxReserves", 1, 5, 1, "from the next Start",
+        "How many soft reserves everyone gets. During a run you can still give someone up to 2 extra: right-click them on the Reserves tab.")
     Choice("Soft reserve rules for", function() return QUALITY[KL.db.settings.threshold] or "?" end, function()
         KL.db.settings.threshold = Cycle({ 2, 3, 4 }, KL.db.settings.threshold)
     end, "Items of this quality and up use soft reserves and Main Spec/Off Spec rolls.")
@@ -619,7 +621,7 @@ local function BuildSettings(panel)
         KL.db.settings.greens = KL.db.settings.greens == "ROLL" and "GAME" or "ROLL"
     end, "Leave to the game: the game's loot threshold goes to the soft reserve quality, so the game handles greens and only better items come to you. BoE roll, BoP disenchant: the threshold goes to Uncommon, BoE greens get a Need/Greed roll and bind-on-pickup greens go to the disenchanter. Start sets the threshold when you lead.")
     Number("Double reserve bonus", "doubleBonus", 0, 50, 5, "added to the roll",
-        "Added to a soft reserve roll when someone put both reserves on that item. Applies to runs started after the change.")
+        "Added to a soft reserve roll when someone reserved that item twice. Applies to runs started after the change.")
 
     yLeft = yLeft - 8
     Header(LEFT, yLeft, "Roll timers")
@@ -633,7 +635,7 @@ local function BuildSettings(panel)
     yRight = yRight - 24
     Check("Start Need/Greed on greens when a corpse opens", "autoGreenRolls", "No click needed: open the corpse, close it, and the greens roll while you keep going.")
     Check("Hand out greens automatically", "autoGiveGreens", "Greens go to their winner, or to the disenchanter, as soon as that's decided and the corpse is open. Reopen corpses later to hand out what finished rolling.")
-    Check("Post rolls and winners in party/raid chat", "announce", "Turn off to keep announcements in your own chat window.")
+    Check("Post rolls and winners in party/raid chat", "announce", "Turn off to keep announcements in your own chat window. That also stops the whisper to people who join without the addon.")
     Check("Start rolls with a raid warning", "raidWarning", "Raids only; needs raid leader or assistant. Parties use party chat.")
     Check("Show soft reserves on item tooltips", "tooltips")
     Check("Share the loot ledger with the guild", "shareLedger", "Swap loot history with guildmates so everyone has every run, even ones they missed.")
@@ -1007,8 +1009,8 @@ function Main:Refresh()
     local s = S()
     local ml = Session.IsLootMaster()
     local reserving = s ~= nil and s.max > 0
-    local canStart = not s and (not Group.InGroup() or Group.IsManager(KL.PlayerName(), Roster()))
-    frame.start:SetShown(canStart)
+    local canStart = Group.IAmMasterLooter(Roster()) or not s and Group.IsManager(KL.PlayerName(), Roster())
+    frame.start:SetShown(canStart and not ml)
     frame.lock:SetShown(ml and reserving)
     frame.lootTable:SetShown(ml and reserving)
     frame.lock:SetText(s and s.locked and "Unlock" or "Lock")
@@ -1044,7 +1046,7 @@ local function Build()
     end
 
     frame.start = UI.Button(frame, "Start", 100, function() Session.Start() end,
-        "Start the run for this dungeon or raid; you become the loot master. With soft reserves on, everyone in your group with Kor'kron Loot gets the reserve picker and the rest are told to whisper you !sr [item]. With them off (Settings), it's a master loot run: you ask for rolls on each item.")
+        "Start the run for this dungeon or raid. Only the group's Master Looter can: set the loot method first. With soft reserves on, everyone in your group with Kor'kron Loot gets the reserve picker and the rest are told to whisper you !sr [item]. With them off (Settings), it's a master loot run: you ask for rolls on each item.")
     frame.start:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, TOP)
     Style.SetButtonKind(frame.start, true)
     frame.finish = UI.Button(frame, "End", 80, function() StaticPopup_Show("KORKRON_LOOT_END") end,
@@ -1132,6 +1134,16 @@ function Main:Toggle(tabId)
         self:Show(tabId)
     end
 end
+
+StaticPopupDialogs["KORKRON_LOOT_NOT_MASTER_LOOTER"] = {
+    text = "You aren't the Master Looter.\n\nOnly the Master Looter can start a loot run. %s",
+    button1 = OKAY or "OK",
+    timeout = 0, whileDead = true, hideOnEscape = true, showAlert = true, preferredIndex = 3,
+}
+
+KL:On("START_REFUSED", function(howToStart)
+    StaticPopup_Show("KORKRON_LOOT_NOT_MASTER_LOOTER", howToStart)
+end)
 
 KL:On("SESSION_UPDATED", RequestRefresh)
 KL:On("ROLL_UPDATED", RequestRefresh)

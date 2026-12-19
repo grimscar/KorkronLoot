@@ -7,12 +7,12 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 ### With the addon
 
 1. **Get it:** in [WowUp](https://wowup.io), choose **Install from URL**, paste `https://github.com/grimscar/KorkronLoot`, click **Import**, then **Install**.
-2. **Reserve:** when the run starts, a window pops up. Pick your 2 items, then click **Save**. Missed it? Type `/kl sr`.
+2. **Reserve:** when the run starts, or when you join late, a window pops up. Pick your 2 items, then click **Save**. Missed it? Type `/kl sr`.
 3. **Roll:** when you can roll on an item, a window pops up. Click **Main Spec** or **Off Spec** (or **Roll** if you reserved it). Greens are left to the game.
 
 ### Without the addon
 
-1. **Reserve:** when the loot master posts "Soft reserves are open" in raid chat, whisper them `!sr` and shift-click the item in: `!sr [Item]`. Do it again for your second.
+1. **Reserve:** when the loot master posts "Soft reserves are open" in raid chat, whisper them `!sr` and shift-click the item in: `!sr [Item]`. Do it again for your second, or put both in one whisper. Joined late? The loot master's addon whispers you how.
 2. **Check:** whisper the loot master `!sr` to see your reserves, or `!sr clear` to start over.
 3. **Roll:** when raid chat calls a roll, do what it says: `/roll` for Main Spec, `/roll 99` for Off Spec.
 
@@ -20,7 +20,7 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 
 ## How our loot works
 
-1. At the start of a run the loot master clicks **Start**. Every raider picks **2 soft reserves**. The loot master can give someone **extra reserves** (up to 2 more), even in the middle of a run.
+1. Once the group is formed, its **Master Looter** clicks **Start** and is the run's loot master. Every raider picks **2 soft reserves** (the loot master can set another number, 1 to 5). The loot master can give someone **extra reserves** (up to 2 more), even in the middle of a run.
 2. When an item drops:
    - **One person reserved it:** it's theirs, no roll.
    - **Several people reserved it:** only they roll. Putting two of your reserves on the same item gives **+10** on that roll (an item can be reserved twice at most).
@@ -34,18 +34,22 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 
 ## For raiders
 
-- When soft reserves open, a picker pops up. You can also use `/kl sr` or right-click the minimap button.
+- When soft reserves open, a picker pops up. It also does when you join late, and when the loot master unlocks reserves and you haven't picked yet. You can also use `/kl sr` or right-click the minimap button.
 - The picker lists this run's loot boss by boss (when the loot master has a loot table set), so you can just click what you want. You can also search by name, or **shift-click** an item into the search box from your bags, chat or AtlasLoot. Dragging an item onto a slot works too.
 - When you can roll on something, a roll window appears with the right buttons. Typing `/roll` works just as well.
 - Item tooltips show who reserved what.
-- **No addon?** Whisper the loot master `!sr [item link]`. Whisper `!sr` to see your reserves, or `!sr clear` to start over.
-- **Given an extra reserve?** Your picker gets another slot. Even while reserves are locked you can fill your empty slots (in the picker or with `!sr [item]`), but the ones you already picked stay as they are.
+- **No addon?** Whisper the loot master `!sr [item link]`. Whisper `!sr` to see your reserves, or `!sr clear` to start over. No answer? The game hides whispers from addons during a boss fight, so whisper again once the loot master's fight is over.
+- **Given an extra reserve?** The loot master's addon whispers you, and your picker opens with another slot. Even while reserves are locked you can fill your empty slots (in the picker or with `!sr [item]`), but the ones you already picked stay as they are.
 
 ## For the loot master
 
-- Set the loot method to **Master Looter** (party or raid), open Kor'kron Loot and click **Start**. Everyone in the group running the addon gets the reserve picker; people without it are told in chat to whisper you `!sr [item]`.
+- Form the party or raid and set its loot method to **Master Looter**. Then the Master Looter opens Kor'kron Loot and clicks **Start**. Everyone in the group running the addon gets the reserve picker; people without it are told in chat to whisper you `!sr [item]`.
+- **Only the Master Looter can start a run,** with soft reserves or without. Anyone else who tries is warned that they aren't the Master Looter. Raiders' addons follow the Master Looter's run and no other: whoever joins with a run of their own still open gets yours, and theirs closes.
+  - Raiders on 1.9.2 or older aren't protected: if somebody in the raid has a run open in an old version, theirs can take them over. Your chat then says who it is, and what they should type.
+- **If someone else becomes Master Looter during a run,** raiders keep the run they have, but people who join don't get it until you're Master Looter again. For the new Master Looter to take over, they type `/kl end` and click **Start**; everyone then picks their reserves again.
+- **People who join late:** while reserves are open, they get the picker too. If yours can't find the addon on someone, it asks for it twice, then whispers them about half a minute after they join: whisper me `!sr` and shift-click your items in. If someone has the addon but it doesn't pick up your run, your chat says so instead, with what they should type. Each person gets it once per run. If reserves are locked when they join, it waits until you unlock them. Turning off **Post rolls and winners in party/raid chat** in Settings stops these whispers.
 - **Lock** reserves once everyone has picked. **Post list** and **Who's missing** post to raid chat.
-- **Extra reserves:** right-click a raider on the **Reserves** tab and choose **Give an extra reserve** (up to 2 each) or **Take back an extra reserve**. Raid chat is told. It works while reserves are locked too: that raider can then fill their empty slots, never change the ones they picked. Extras last for the run; the next **Start** puts everyone back at 2. A reserve picked mid-run counts for corpses opened after it.
+- **Extra reserves:** right-click a raider on the **Reserves** tab and choose **Give an extra reserve** (up to 2 each) or **Take back an extra reserve**. Raid chat is told, and whoever gets one is whispered and sees their picker open. It works while reserves are locked too: that raider can then fill their empty slots, never change the ones they picked. Extras last for the run; the next **Start** puts everyone back at the usual number. A reserve picked mid-run counts for corpses opened after it.
 - Opening a corpse shows the **Loot** tab. Each drop already knows its rule, so you can:
   - click **Give** for single reserves;
   - click **SR roll** or **Start roll**, then **Give** to the winner;
@@ -62,8 +66,8 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 - **Roll all** at the bottom of the Loot tab rolls for everything left on the corpse, one item after another.
 - The **Trades** tab lists every item that can still be traded, who holds it and how long is left. This works for raiders running the addon, and only if the game gives a trade window.
 - When you click Start inside a dungeon or raid, its **loot table** is picked for you, if you have AtlasLoot installed. Raiders don't need AtlasLoot themselves. Use **Loot table** to choose another instance, for example when you start outside the entrance.
-- **This Run** lists everything handed out. **End** closes the session.
-- **Settings:** soft reserves on or off (master loot), roll timers (type a number or use − / +, any time), double-reserve bonus, which quality uses soft reserves, what happens to greens, chat announcements, and **Build item search**. That button teaches the addon every classic and Forever item name; it takes a few minutes and only needs doing once.
+- **This Run** lists everything handed out. **End** closes the session. Don't forget it: until then, the addon treats anyone who joins your group as joining the run. A run you never end closes by itself after 12 hours, or when you join a group whose Master Looter has a run going.
+- **Settings:** soft reserves on or off (master loot), how many reserves each raider gets (1 to 5), roll timers (type a number or use − / +, any time), double-reserve bonus, which quality uses soft reserves, what happens to greens, chat announcements, and **Build item search**. That button teaches the addon every classic and Forever item name; it takes a few minutes and only needs doing once.
 
 ## New Forever dungeons
 
