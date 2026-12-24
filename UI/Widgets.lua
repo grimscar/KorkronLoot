@@ -4,6 +4,8 @@ local Style = KL.Style
 local UI = {}
 KL.UI = UI
 
+local FONT_SETTLE = 0.3
+
 function UI.CreateList(parent, name, rowHeight, createRow, updateRow)
     local list = CreateFrame("Frame", name, parent)
     list.rowHeight = rowHeight
@@ -113,6 +115,11 @@ function UI.Button(parent, text, width, onClick, tooltip)
     btn:SetSize(width or 100, 22)
     Style.Button(btn)
     btn:SetText(text)
+    KL:After(FONT_SETTLE, function()
+        local label = btn:GetText()
+        btn:SetText("")
+        btn:SetText(label)
+    end)
     btn:SetScript("OnClick", function(...) KL.Safe(onClick, ...) end)
     if tooltip then
         btn:SetScript("OnEnter", function(self)

@@ -1,7 +1,7 @@
 local _, KL = ...
 
 KL.KitData = {
-    build = "1.60.1.71427",
+    build = "1.60.1.71619",
     items = {
         [3387] = { name = "Limited Invulnerability Potion", group = "potion" },
         [3824] = { name = "Shadow Oil", group = "enhancement" },

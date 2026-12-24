@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1
+
+- **Fixed: buttons without a name.** After starting the game, the **Reserves** tab and the **Start** button could be blank when you opened the window.
+
 ## 1.10.0
 
 - **Only the Master Looter can start a run now,** with soft reserves or without. Form the party or raid, set the loot method to **Master Looter**, then that person opens `/kl` and clicks **Start**. Anyone else gets a warning that they aren't the Master Looter, and before the loot method is set that's everyone. Starting a run on your own isn't possible any more either.
