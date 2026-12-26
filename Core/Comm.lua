@@ -110,6 +110,11 @@ function Comm:SendList(head, entries, sep, prio, channel)
     if msg ~= head or not sent then self:Send(msg, prio, channel) end
 end
 
+function Comm.Whole(s, low, high)
+    local n = tonumber(s)
+    return n and n == math.floor(n) and n >= low and n <= high and n or nil
+end
+
 local PART = 180
 
 function Comm:SendParts(head, text, prio, channel)

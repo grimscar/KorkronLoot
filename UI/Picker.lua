@@ -127,6 +127,11 @@ local function UpdateResultRow(row, entry)
     row:SetItem(entry, names and ("  |cff808080" .. table.concat(names, ", ") .. "|r") or "")
 end
 
+local function SwitchSpec(itemID)
+    picks.offSpec[itemID] = not picks.offSpec[itemID] or nil
+    Picker:Refresh()
+end
+
 local function Slot(i)
     local slot = frame.slots[i]
     if slot then return slot end
@@ -141,6 +146,10 @@ local function Slot(i)
     slot.bg = slot:CreateTexture(nil, "BACKGROUND")
     slot.bg:SetAllPoints()
     slot.bg:SetColorTexture(0, 0, 0, 0.35)
+    slot.spec = UI.Button(slot, "Main Spec or Off Spec", 78, function() SwitchSpec(picks[i]) end,
+        "Whoever reserved an item for Main Spec gets it before anyone who reserved it for Off Spec, without a roll between them.")
+    slot.spec:SetPoint("RIGHT", -4, 0)
+    slot.text:SetPoint("RIGHT", slot.spec, "LEFT", -4, 0)
     slot:SetScript("OnReceiveDrag", function()
         local kind, itemID = GetCursorInfo()
         if kind == "item" then
@@ -221,19 +230,18 @@ local loaded = ""
 
 local function LoadPicks()
     local s = S()
-    wipe(picks)
-    for _, id in ipairs(s and s.reserves[target or KL.PlayerName()] or {}) do picks[#picks + 1] = id end
-    loaded = table.concat(picks, ",")
+    picks = Rules.CopyReserves(s and s.reserves[target or KL.PlayerName()])
+    loaded = Session.ReserveText(picks)
 end
 
 local function OpenHint(limit, bonus)
     local twice = limit > 1 and string.format(" Picking the same item twice gives +%d on its roll.", bonus) or ""
-    return "Pick " .. Rules.ItemCount(limit) .. "." .. twice .. " Right-click a reserve to clear it."
+    return "Pick " .. Rules.ItemCount(limit) .. "." .. twice .. " Main Spec reserves beat Off Spec ones. Right-click a reserve to clear it."
 end
 
 function Picker:Refresh()
     if not frame or not frame:IsShown() then return end
-    if table.concat(picks, ",") == loaded then LoadPicks() end
+    if Session.ReserveText(picks) == loaded then LoadPicks() end
     local s = S()
     local key = target or KL.PlayerName()
     local limit = Session.Limit(key)
@@ -245,9 +253,11 @@ function Picker:Refresh()
         if id then
             local twice = Rules.IsSecondCopy(picks, i)
             frame.slots[i]:SetItem(id, twice and ("  |cffffd100(reserved twice: +" .. (s and s.bonus or 0) .. ")|r") or "")
+            frame.slots[i].spec:SetText(picks.offSpec[id] and "Off Spec" or "Main Spec")
         else
             frame.slots[i]:SetItem(nil, "|cff808080Reserve " .. i .. ": pick an item below|r")
         end
+        frame.slots[i].spec:SetShown(id ~= nil)
     end
     local locked = s and s.locked and not Session.IsLootMaster()
     local extra = s and s.extra[key]

@@ -48,9 +48,9 @@ local function IsGreen(drop)
     return drop.decision and drop.decision.green
 end
 
-local function TierName(drop, tier)
+local function TierName(drop, tier, offSpec)
     if IsGreen(drop) then return tier == "OS" and "Greed" or "Need" end
-    return tier
+    return offSpec and tier .. " OS" or tier
 end
 Rolls.TierName = TierName
 
@@ -105,6 +105,14 @@ local function Broadcast(cur)
     Rolls.Receive(cur.id, cur.drop.itemID, kind, cur.seconds, names, Mode(), cur.tag, tier)
 end
 
+local function Online()
+    local here = {}
+    for _, m in ipairs(Group.Members()) do
+        if m.online then here[m.name] = true end
+    end
+    return here
+end
+
 local function Open(drop, roll, seconds, id, tag)
     if not id then
         counter = counter + 1
@@ -118,6 +126,7 @@ local function Open(drop, roll, seconds, id, tag)
     end
     drop.status = "ROLLING"
     drop.roll = roll
+    roll.here = roll.here or Online()
     Broadcast(cur)
     if not cur.green and seconds > 6 then
         KL:After(seconds - 5, function()
@@ -166,13 +175,15 @@ function Rolls.Start(drop)
     local s = KL.DB:Session()
     local seconds = KL.db.settings.rollTime
     local roll
-    if drop.decision.kind == "SR" then
-        roll = Rules.NewRoll("SR", drop.decision.eligible, s and s.bonus or KL.db.settings.doubleBonus)
+    local decision = drop.decision
+    if decision.kind == "SR" then
+        roll = Rules.NewRoll("SR", decision.eligible, s and s.bonus or KL.db.settings.doubleBonus, decision.offSpec)
         local names = {}
-        for _, n in ipairs(drop.decision.names) do
-            names[#names + 1] = drop.decision.eligible[n] >= 2 and (n .. " (+" .. roll.bonus .. ")") or n
+        for _, n in ipairs(decision.names) do
+            names[#names + 1] = decision.eligible[n] >= 2 and (n .. " (+" .. roll.bonus .. ")") or n
         end
-        Group.Announce(string.format("Soft reserve roll for %s: %s. %s (%ds).", drop.link, table.concat(names, ", "),
+        Group.Announce(string.format("%s roll for %s: %s. %s (%ds).", decision.spec and decision.spec .. " soft reserve" or "Soft reserve",
+            drop.link, table.concat(names, ", "),
             Rolls.hiddenRolls and "Click Roll in the Kor'kron Loot window, or /roll and I'll enter it" or "/roll now", seconds), true)
     else
         roll = Rules.NewRoll("MSOS")
@@ -214,6 +225,7 @@ function Rolls.Cancel(drop, quiet)
         Rolls.current = nil
     end
     cur.drop.status = nil
+    cur.roll.cancelled = true
     Comm:Send(table.concat({ "C", cur.id, "", "CANCEL", "" }, "^"), "ALERT")
     Rolls.ClosedRoll(cur.id)
     if not quiet then Group.Announce("Roll on " .. cur.drop.link .. " cancelled.") end
@@ -231,6 +243,16 @@ local function Settle(cur, winner, how, score)
     KL:Fire("LOOT_UPDATED")
     KL:After(0.3, KL.Loot.AutoGive)
     if not cur.green then KL:After(1.5, Rolls.Next) end
+end
+
+local function NoReserverRolled(cur)
+    local drop = cur.drop
+    KL.Loot.Recheck(drop, cur.roll.eligible)
+    if drop.result then return Settle(cur, drop.result.winner, "AUTO") end
+    Rolls.current = nil
+    if drop.decision.kind == "SR" then return Rolls.Start(drop) end
+    Group.Announce("No reserver rolled on " .. drop.link .. ", so it's a free roll.")
+    Rolls.StartFree(drop)
 end
 
 function Rolls.Conclude(cur)
@@ -254,9 +276,7 @@ function Rolls.Conclude(cur)
         if cur.green then Rolls.greens[cur.id] = nil else Rolls.current = nil end
         Open(drop, Rules.Reroll(roll, result.tie), cur.green and KL.db.settings.greenRollTime or KL.db.settings.rollTime, nil, cur.tag)
     elseif roll.kind == "SR" and not roll.only then
-        Group.Announce("No reserver rolled on " .. drop.link .. ", so it's a free roll.")
-        Rolls.current = nil
-        Rolls.StartFree(drop)
+        NoReserverRolled(cur)
     else
         local de = KL.db.settings.disenchanter
         Group.Announce(string.format("Nobody rolled on %s, it goes to %s for disenchanting.", drop.link, de or "the disenchanter"))

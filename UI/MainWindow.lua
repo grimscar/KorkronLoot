@@ -69,10 +69,9 @@ local function ReserveCell(row, i)
     cell = UI.ItemCell(row, 22, function(self, button)
         local s = S()
         if button == "RightButton" and Session.IsLootMaster() and self.itemID and s then
-            local items = {}
-            local removed = false
-            for _, id in ipairs(s.reserves[row.data.name] or {}) do
-                if id == self.itemID and not removed then removed = true else items[#items + 1] = id end
+            local items = Rules.CopyReserves(s.reserves[row.data.name])
+            for j, id in ipairs(items) do
+                if id == self.itemID then table.remove(items, j) break end
             end
             Session.SetReserves(row.data.name, items, true)
         elseif Session.IsLootMaster() then
@@ -135,7 +134,7 @@ local function UpdateReserveRow(row, data)
         if id then
             local won = s and s.fulfilled[data.name] and s.fulfilled[data.name][id]
             local twice = Rules.IsSecondCopy(data.items, i) and (" |cffffd100(twice: +" .. (s and s.bonus or 0) .. ")|r")
-            cell:SetItem(id, (won and " |cff40ff40(won)|r") or twice or "")
+            cell:SetItem(id, (won and " |cff40ff40(won)|r") or twice or "", Rules.IsOffSpec(data.items, id) and "|cffaaaaaaOS|r ")
         elseif data.missing then
             cell:SetItem(nil, i == 1 and "|cff808080no reserves yet|r" or "")
         else
@@ -218,13 +217,13 @@ local function DecisionText(drop)
         if not cur then return "|cffffd100Rolling...|r" end
         local text = string.format("|cffffd100%sRolling, %ds|r", cur.tag and ("#" .. cur.tag .. " ") or "", Rolls.Remaining(cur))
         local best = Rules.Ranked(cur.roll)[1]
-        if best then text = text .. "  " .. best.name .. " " .. Rolls.TierName(drop, best.tier) .. " " .. Rules.Describe(best) end
+        if best then text = text .. "  " .. best.name .. " " .. Rolls.TierName(drop, best.tier, best.offSpec) .. " " .. Rules.Describe(best) end
         return text
     end
     if d.kind == "SR" then
         local names = {}
         for _, n in ipairs(d.names) do names[#names + 1] = n .. (d.eligible[n] >= 2 and " (x2)" or "") end
-        return "Reserved: " .. table.concat(names, ", ")
+        return (d.offSpec and "Reserved for OS: " or "Reserved: ") .. table.concat(names, ", ")
     end
     if drop.green then return "|cff1eff00Green|r |cffaaaaaa(BoE): Need/Greed roll|r" end
     return Session.NoReserves() and "|cffaaaaaaMaster loot: MS > OS roll|r" or "|cffaaaaaaNot reserved: MS > OS roll|r"
@@ -348,10 +347,10 @@ local function CreateRollRow(list)
     local row = CreateFrame("Frame", nil, list)
     row.name = UI.Text(row)
     row.name:SetPoint("LEFT", 4, 0)
-    row.name:SetWidth(92)
+    row.name:SetWidth(86)
     row.roll = UI.Text(row)
-    row.roll:SetPoint("LEFT", 98, 0)
-    row.roll:SetWidth(84)
+    row.roll:SetPoint("LEFT", 92, 0)
+    row.roll:SetWidth(92)
     row.give = UI.Button(row, "Give", 44, function()
         local e = row.data
         Loot.Give(rollList.drop, e.name, e.tier, e.score)
@@ -363,7 +362,7 @@ end
 local function UpdateRollRow(row, e)
     row.data = e
     row.name:SetText(KL.ColorName(e.name, ClassOf(e.name)))
-    row.roll:SetText(Rolls.TierName(rollList.drop, e.tier) .. " " .. Rules.Describe(e))
+    row.roll:SetText(Rolls.TierName(rollList.drop, e.tier, e.offSpec) .. " " .. Rules.Describe(e))
     row.give:SetEnabled(rollList.canGive)
 end
 
@@ -525,7 +524,7 @@ local function RefreshHistory(panel)
     historyList:SetItems(items)
 end
 
-local QUALITY = { [2] = "|cff1eff00Uncommon|r and up", [3] = "|cff0070ddRare|r and up", [4] = "|cffa335eeEpic|r and up" }
+local RARITY = { [2] = "|cff1eff00Uncommon|r", [3] = "|cff0070ddRare|r", [4] = "|cffa335eeEpic|r", [5] = "|cffff8000Legendary|r" }
 
 local function Cycle(values, current)
     for i, v in ipairs(values) do
@@ -612,7 +611,7 @@ local function BuildSettings(panel)
     end, "Off: Start opens a run without reserves. You click Request rolls next to each item and Give it to the player you pick from its rolls. Attendance and Guild Loot work the same. Applies to runs started after the change.")
     Number("Reserves per raider", "maxReserves", 1, 5, 1, "from the next Start",
         "How many soft reserves everyone gets. During a run you can still give someone up to 2 extra: right-click them on the Reserves tab.")
-    Choice("Soft reserve rules for", function() return QUALITY[KL.db.settings.threshold] or "?" end, function()
+    Choice("Soft reserve rules for", function() return (RARITY[KL.db.settings.threshold] or "?") .. " and up" end, function()
         KL.db.settings.threshold = Cycle({ 2, 3, 4 }, KL.db.settings.threshold)
     end, "Items of this quality and up use soft reserves and Main Spec/Off Spec rolls.")
     Choice("Greens below that", function()
@@ -677,17 +676,35 @@ local function RefreshSettings(panel)
     end
 end
 
-local PERIODS = {
-    { label = "Last 30 days", days = 30 },
-    { label = "Last 90 days", days = 90 },
-    { label = "All time" },
-}
-local guildState = { period = 1, selected = nil, query = "", mains = false }
+local GUILD_VIEWS = { { label = "Items", value = "items", width = 60 }, { label = "Rolls", value = "rolls", width = 60 } }
+local guildState = { view = "items", rarity = nil, selected = nil, query = "", mains = false }
 local playerList, entryList
 
-local function PeriodStart()
-    local p = PERIODS[guildState.period]
-    return p.days and (time() - p.days * 86400) or nil
+local function OfRarity(entries)
+    if not guildState.rarity then return entries, 0 end
+    local list, loading, asked = {}, 0, {}
+    for _, e in ipairs(entries) do
+        local _, _, rarity = KL.ItemInfo(e.itemID)
+        if rarity == guildState.rarity then
+            list[#list + 1] = e
+        elseif not rarity and not asked[e.itemID] then
+            asked[e.itemID] = true
+            loading = loading + 1
+            KL.PrimeItem(e.itemID)
+        end
+    end
+    return list, loading
+end
+
+local function ShowRarityMenu(anchor)
+    local options = { { label = "All rarities", selected = not guildState.rarity } }
+    for rarity = 5, 2, -1 do
+        options[#options + 1] = { label = RARITY[rarity], value = rarity, selected = rarity == guildState.rarity }
+    end
+    UI.ShowMenu(anchor, options, function(opt)
+        guildState.rarity = opt.value
+        Main:Refresh()
+    end)
 end
 
 local function HowLabel(how)
@@ -775,14 +792,16 @@ local function UpdateEntryRow(row, e)
 end
 
 local function BuildGuild(panel)
-    panel.period = UI.Button(panel, "", 110, function()
-        guildState.period = guildState.period % #PERIODS + 1
-        Main:Refresh()
-    end)
-    panel.period:SetPoint("TOPLEFT", 0, 0)
+    panel.views = UI.CreateSwitch(panel, GUILD_VIEWS, guildState, "view")
+    panel.views:SetPoint("TOPLEFT")
+    UI.RollStats.Build(panel)
+    panel.period = UI.PeriodButton(panel, 1)
+    panel.period:SetPoint("LEFT", panel.views, "RIGHT", 12, 0)
+    panel.rarity = UI.Button(panel, "", 100, ShowRarityMenu)
+    panel.rarity:SetPoint("LEFT", panel.period, "RIGHT", 4, 0)
 
     local search = UI.EditBox(panel, 170, "KorkronLootLedgerSearch")
-    search:SetPoint("LEFT", panel.period, "RIGHT", 10, 0)
+    search:SetPoint("LEFT", panel.rarity, "RIGHT", 10, 0)
     search.placeholder = UI.Text(search, "KorkronLootFontDisableSmall")
     search.placeholder:SetPoint("LEFT", 6, 0)
     search.placeholder:SetText("Find a player or item")
@@ -829,17 +848,10 @@ local function BuildGuild(panel)
     panel.caption:SetPoint("BOTTOMLEFT", 4, 2)
 end
 
-local function RefreshGuild(panel)
-    local hasRoster = _G.KorkronRoster ~= nil
-    panel.mains:SetShown(hasRoster)
-    panel.mains.label:SetShown(hasRoster)
-    panel.mains:SetChecked(guildState.mains)
-    panel.period:SetText(PERIODS[guildState.period].label)
-
-    local byMain = hasRoster and guildState.mains
+local function RefreshGuildItems(entries, byMain)
     local mains = byMain and {} or nil
     local filtered, names = {}, {}
-    for _, e in ipairs(KL.Ledger.Entries(PeriodStart())) do
+    for _, e in ipairs(entries) do
         if MatchesQuery(e, names) then filtered[#filtered + 1] = e end
     end
 
@@ -859,8 +871,31 @@ local function RefreshGuild(panel)
         end
     end
     entryList:SetItems(shown)
-    panel.caption:SetText(string.format("%d items in the ledger from %d runs%s", KL.Ledger.Count(), KL.Ledger.RunCount(),
-        KL.db.settings.shareLedger and ", shared with the guild" or " (sharing is off in Settings)"))
+    return string.format("%d items in the ledger from %d runs%s", KL.Ledger.Count(), KL.Ledger.RunCount(),
+        KL.db.settings.shareLedger and ", shared with the guild" or " (sharing is off in Settings)")
+end
+
+local function RefreshGuild(panel)
+    local hasRoster = _G.KorkronRoster ~= nil
+    panel.mains:SetShown(hasRoster)
+    panel.mains.label:SetShown(hasRoster)
+    panel.mains:SetChecked(guildState.mains)
+    panel.rarity:SetText(RARITY[guildState.rarity] or "All rarities")
+
+    local byMain, rolls = hasRoster and guildState.mains, guildState.view == "rolls"
+    panel.views:Refresh()
+    playerList:SetShown(not rolls)
+    entryList:SetShown(not rolls)
+    UI.RollStats.SetShown(rolls)
+    local entries, loading, caption
+    if rolls then
+        entries, loading = OfRarity(KL.RollLog.Items(panel.period:Since()))
+        caption = UI.RollStats.Refresh(entries, guildState.query, byMain)
+    else
+        entries, loading = OfRarity(KL.Ledger.Entries(panel.period:Since()))
+        caption = RefreshGuildItems(entries, byMain)
+    end
+    panel.caption:SetText(loading > 0 and string.format("%s (%s still loading)", caption, KL.Rules.ItemCount(loading)) or caption)
 end
 
 local tradeList
@@ -1152,6 +1187,9 @@ KL:On("LEDGER_UPDATED", RequestRefresh)
 KL:On("TRADES_UPDATED", RequestRefresh)
 KL:On("CONSUMABLES_UPDATED", RequestRefresh)
 KL:On("ATTENDANCE_UPDATED", RequestRefresh)
+KL:RegisterEvent("GET_ITEM_INFO_RECEIVED", function(_, loaded)
+    if loaded and KL.db and KL.db.settings.tab == "GUILD" then KL:Throttle("guildItemNames", 0.5, RequestRefresh) end
+end)
 KL:On("LOOT_UPDATED", function()
     if Loot.open and #Loot.drops > 0 then
         Main:Show("LOOT")

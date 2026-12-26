@@ -8,6 +8,9 @@ local Comm = KL.Comm
 local MANIFEST_INTERVAL = 120
 local RESEND_INTERVAL = 60
 local MANIFEST_PARTS_WAIT = 10
+local MAX_PARTS, PARTS_FOR = 60, 120
+
+Ledger.FUTURE, Ledger.OLDEST = 3600, 3 * 365 * 86400
 
 Ledger.version = 0
 
@@ -120,106 +123,141 @@ local function Hash(s)
 end
 Ledger.Hash = Hash
 
-local summaryCache = {}
+local shared = {}
 
-function Ledger.Summary()
-    local book = Ledger.Book()
-    local c = summaryCache
-    if c.book == book and c.version == Ledger.version then return c.summary end
+local function Summary(data)
+    local book, version = Ledger.Book(), data.Version()
+    if data.book == book and data.version == version then return data.summary end
     local keys = {}
-    for key, run in pairs(book.runs) do
-        local month = Month(run.id)
+    data.EachKey(function(id, key)
+        local month = Month(id)
         keys[month] = keys[month] or {}
-        for n in pairs(run.awards) do table.insert(keys[month], key .. ":" .. n) end
-    end
+        table.insert(keys[month], key)
+    end)
     local summary = {}
     for month, list in pairs(keys) do
         table.sort(list)
         summary[month] = { count = #list, hash = Hash(table.concat(list, ",")) }
     end
-    c.book, c.version, c.summary = book, Ledger.version, summary
+    data.book, data.version, data.summary = book, version, summary
     return summary
 end
 
 function Ledger.SendManifest()
     if not IsInGuild() or not KL.db.settings.shareLedger then return end
     KL:Throttle("ledgerManifest", MANIFEST_INTERVAL, function()
-        local entries = {}
-        for month, info in pairs(Ledger.Summary()) do
-            entries[#entries + 1] = month .. ":" .. info.count .. ":" .. info.hash
-        end
-        table.sort(entries)
-        if #entries == 0 then entries[1] = "-" end
-        Comm:SendList("GM^", entries, ",", "BULK", "GUILD")
-        local drops = KL.Drops.ManifestEntries()
-        if #drops > 0 then Comm:SendList("GDM^", drops, ";", "BULK", "GUILD") end
-        Comm:SendList("GAM^", KL.Attendance.ManifestEntries(), ",", "BULK", "GUILD")
-    end)
-end
-
-local wanted = {}
-local listed = {}
-
-Comm:RegisterHandler("GM", function(name, f)
-    if not KL.db.settings.shareLedger then return end
-    local mine = Ledger.Summary()
-    local differs = false
-    local theirs = listed[name] or {}
-    listed[name] = theirs
-    for entry in string.gmatch(f[2] or "", "[^,]+") do
-        local month, count, hash = string.match(entry, "^([%d%-]+):(%d+):(%x+)$")
-        if month then
-            theirs[month] = true
-            local m = mine[month]
-            if not m or m.hash ~= hash then
-                differs = true
-                if tonumber(count) > 0 and not wanted[month] then wanted[month] = name end
-            end
-        end
-    end
-    if next(wanted) then
-        KL:Debounce("ledgerFetch", 2 + math.random() * 3, function()
-            for month, from in pairs(wanted) do
-                Comm:Send("GF^" .. from .. "^" .. month, "NORMAL", "GUILD")
-            end
-            wipe(wanted)
-        end)
-    end
-    if differs then Ledger.SendManifest() end
-    KL:Debounce("ledgerListed" .. name, MANIFEST_PARTS_WAIT, function()
-        listed[name] = nil
-        for month, info in pairs(Ledger.Summary()) do
-            if info.count > 0 and not theirs[month] then
-                Ledger.SendManifest()
-                return
-            end
-        end
-    end)
-end)
-
-local lastSent = {}
-
-function Ledger.SendMonth(month)
-    if lastSent[month] and GetTime() - lastSent[month] < RESEND_INTERVAL then return end
-    lastSent[month] = GetTime()
-    for _, run in pairs(Ledger.Book().runs) do
-        if Month(run.id) == month then
+        for _, data in ipairs(shared) do
             local entries = {}
-            for n, a in pairs(run.awards) do
-                entries[#entries + 1] = table.concat({ n, a.t or "", a.i, Clean(a.w), Clean(a.h), a.s or "" }, ",")
+            for month, info in pairs(Summary(data)) do
+                entries[#entries + 1] = month .. ":" .. info.count .. ":" .. info.hash
             end
             table.sort(entries)
-            if #entries > 0 then
-                Comm:SendList(table.concat({ "GE", run.ml, run.id, Clean(run.zone) }, "^") .. "^", entries, ";", "BULK", "GUILD")
-            end
+            if #entries == 0 then entries[1] = "-" end
+            Comm:SendList(data.list .. "^", entries, ",", "BULK", "GUILD")
         end
-    end
+        local drops = KL.Drops.ManifestEntries()
+        if #drops > 0 then Comm:SendList("GDM^", drops, ";", "BULK", "GUILD") end
+    end)
 end
 
-Comm:RegisterHandler("GF", function(name, f)
-    if not KL.db.settings.shareLedger or not KL.IsMe(f[2]) or not f[3] then return end
-    Ledger.SendMonth(f[3])
-end)
+function Ledger.ShareByMonth(data)
+    local wanted, listed, lastSent = {}, {}, {}
+    shared[#shared + 1] = data
+
+    Comm:RegisterHandler(data.list, function(name, f)
+        if not KL.db.settings.shareLedger then return end
+        local mine = Summary(data)
+        local differs = false
+        local theirs = listed[name] or {}
+        listed[name] = theirs
+        for entry in string.gmatch(f[2] or "", "[^,]+") do
+            local month, count, hash = string.match(entry, "^([%d%-]+):(%d+):(%x+)$")
+            if month then
+                theirs[month] = true
+                local m = mine[month]
+                if not m or m.hash ~= hash then
+                    differs = true
+                    if tonumber(count) > 0 and not wanted[month] then wanted[month] = name end
+                end
+            end
+        end
+        if next(wanted) then
+            KL:Debounce(data.ask, 2 + math.random() * 3, function()
+                for month, from in pairs(wanted) do
+                    Comm:Send(data.ask .. "^" .. from .. "^" .. month, "NORMAL", "GUILD")
+                end
+                wipe(wanted)
+            end)
+        end
+        if differs then Ledger.SendManifest() end
+        KL:Debounce(data.list .. name, MANIFEST_PARTS_WAIT, function()
+            listed[name] = nil
+            for month, info in pairs(Summary(data)) do
+                if info.count > 0 and not theirs[month] then
+                    Ledger.SendManifest()
+                    return
+                end
+            end
+        end)
+    end)
+
+    Comm:RegisterHandler(data.ask, function(_, f)
+        local month = f[3]
+        if not KL.db.settings.shareLedger or not KL.IsMe(f[2]) or not month then return end
+        if lastSent[month] and GetTime() - lastSent[month] < RESEND_INTERVAL then return end
+        lastSent[month] = GetTime()
+        data.SendMonth(month)
+    end)
+end
+
+function Ledger.SendRun(cmd, rec, Encode)
+    if not (IsInGuild() and KL.db.settings.shareLedger) then return end
+    Comm:SendParts(table.concat({ cmd, rec.ml, rec.id, rec.v }, "^"), Encode(rec), "BULK", "GUILD")
+end
+
+function Ledger.ReceiveRuns(cmd, Decode, Apply)
+    local Whole, Collect = Comm.Whole, Comm.Assembler(PARTS_FOR)
+    Comm:RegisterHandler(cmd, function(name, f)
+        if not KL.db.settings.shareLedger then return end
+        local now = time()
+        local ml, id, v = KL.NameKey(f[2]), Whole(f[3], now - Ledger.OLDEST, now + Ledger.FUTURE), Whole(f[4], 1, now + Ledger.FUTURE)
+        local i, n, chunk = Whole(f[5], 1, MAX_PARTS), Whole(f[6], 1, MAX_PARTS), f[7]
+        if not (ml and id and v and i and n and chunk) or i > n or f[8] then return end
+        local text = Collect(table.concat({ name, ml, id, v }, "^"), i, n, chunk)
+        if not text then return end
+        local rec = Decode(text, now)
+        if not rec then
+            KL:Debug("%s: dropped a run from %s that doesn't make sense.", cmd, name)
+            return
+        end
+        rec.ml, rec.id, rec.v = ml, id, v
+        Apply(rec)
+    end)
+end
+
+Ledger.ShareByMonth({
+    list = "GM", ask = "GF",
+    Version = function() return Ledger.version end,
+    EachKey = function(add)
+        for key, run in pairs(Ledger.Book().runs) do
+            for n in pairs(run.awards) do add(run.id, key .. ":" .. n) end
+        end
+    end,
+    SendMonth = function(month)
+        for _, run in pairs(Ledger.Book().runs) do
+            if Month(run.id) == month then
+                local entries = {}
+                for n, a in pairs(run.awards) do
+                    entries[#entries + 1] = table.concat({ n, a.t or "", a.i, Clean(a.w), Clean(a.h), a.s or "" }, ",")
+                end
+                table.sort(entries)
+                if #entries > 0 then
+                    Comm:SendList(table.concat({ "GE", run.ml, run.id, Clean(run.zone) }, "^") .. "^", entries, ";", "BULK", "GUILD")
+                end
+            end
+        end
+    end,
+})
 
 Comm:RegisterHandler("GE", function(name, f)
     if not KL.db.settings.shareLedger then return end

@@ -5,7 +5,6 @@ KL.Rules = Rules
 
 Rules.MS = { min = 1, max = 100 }
 Rules.OS = { min = 1, max = 99 }
-Rules.SR = { min = 1, max = 100 }
 
 local TIER_ORDER = { SR = 1, MS = 1, OS = 2 }
 
@@ -20,31 +19,47 @@ function Rules.ReserveCount(session, name, itemID)
     return n
 end
 
+function Rules.IsOffSpec(list, itemID)
+    return list.offSpec ~= nil and list.offSpec[itemID] == true
+end
+
+function Rules.CopyReserves(list)
+    local copy = { offSpec = {} }
+    for i, id in ipairs(list or {}) do
+        copy[i] = id
+        copy.offSpec[id] = Rules.IsOffSpec(list, id) or nil
+    end
+    return copy
+end
+
 function Rules.Reservers(session, itemID, present)
     local out = {}
     if not session or not itemID then return out end
-    for name in pairs(session.reserves) do
+    for name, list in pairs(session.reserves) do
         local count = Rules.ReserveCount(session, name, itemID)
         if count > 0 and (not present or present(name)) then
-            out[#out + 1] = { name = name, count = count }
+            out[#out + 1] = { name = name, count = count, offSpec = Rules.IsOffSpec(list, itemID) }
         end
     end
-    table.sort(out, function(a, b) return a.name < b.name end)
+    table.sort(out, function(a, b)
+        if a.offSpec ~= b.offSpec then return b.offSpec end
+        return a.name < b.name
+    end)
     return out
 end
 
 local function Decision(reservers)
-    if #reservers == 1 then
-        return { kind = "AUTO", winner = reservers[1].name, count = reservers[1].count }
-    elseif #reservers > 1 then
-        local eligible, names = {}, {}
-        for i, r in ipairs(reservers) do
+    if #reservers == 0 then return { kind = "MSOS" } end
+    local offSpec, eligible, names = reservers[1].offSpec, {}, {}
+    for _, r in ipairs(reservers) do
+        if r.offSpec == offSpec then
             eligible[r.name] = r.count
-            names[i] = r.name
+            names[#names + 1] = r.name
         end
-        return { kind = "SR", eligible = eligible, names = names }
     end
-    return { kind = "MSOS" }
+    local spec = offSpec and "Off Spec" or #names < #reservers and "Main Spec" or nil
+    if #names == 1 then return { kind = "AUTO", winner = names[1], offSpec = offSpec, spec = spec } end
+    return { kind = "SR", eligible = eligible, names = names, offSpec = offSpec, spec = spec, reservers = reservers }
 end
 
 function Rules.Decide(session, itemID, present)
@@ -54,8 +69,8 @@ end
 function Rules.Narrow(decision, taken)
     if decision.kind ~= "SR" then return decision end
     local left = {}
-    for _, name in ipairs(decision.names) do
-        if not taken[name] then left[#left + 1] = { name = name, count = decision.eligible[name] } end
+    for _, r in ipairs(decision.reservers) do
+        if not taken[r.name] then left[#left + 1] = r end
     end
     return Decision(left)
 end
@@ -65,12 +80,13 @@ function Rules.ItemCount(n)
 end
 
 function Rules.CheckReserves(items, max)
-    local out, copies = {}, {}
+    local out, copies = { offSpec = {} }, {}
     for _, id in ipairs(items or {}) do
         id = tonumber(id)
         if id and id > 0 then
             id = math.floor(id)
             out[#out + 1] = id
+            out.offSpec[id] = Rules.IsOffSpec(items, id) or nil
             copies[id] = (copies[id] or 0) + 1
         end
     end
@@ -94,20 +110,21 @@ function Rules.Keeps(old, new)
     local left = {}
     for _, id in ipairs(new) do left[id] = (left[id] or 0) + 1 end
     for _, id in ipairs(old or {}) do
-        if (left[id] or 0) == 0 then return false end
+        if (left[id] or 0) == 0 or Rules.IsOffSpec(old, id) ~= Rules.IsOffSpec(new, id) then return false end
         left[id] = left[id] - 1
     end
     return true
 end
 
-function Rules.NewRoll(kind, eligible, bonus)
-    return { kind = kind, eligible = eligible, bonus = bonus or 0, entries = {}, round = 1 }
+function Rules.NewRoll(kind, eligible, bonus, offSpec)
+    return { kind = kind, eligible = eligible, bonus = bonus or 0, offSpec = offSpec, entries = {}, round = 1 }
 end
 
 function Rules.Reroll(roll, names)
     local only = {}
     for _, n in ipairs(names) do only[n] = roll.entries[n].tier end
-    return { kind = roll.kind, eligible = roll.eligible, bonus = roll.bonus, entries = {}, only = only, round = (roll.round or 1) + 1, previous = roll }
+    return { kind = roll.kind, eligible = roll.eligible, bonus = roll.bonus, offSpec = roll.offSpec, entries = {}, only = only,
+        round = (roll.round or 1) + 1, previous = roll }
 end
 
 local TIER_TEXT = { SR = "soft reserve", MS = "Main Spec", OS = "Off Spec" }
@@ -119,29 +136,26 @@ local function OtherTier(roll, name, tier)
     end
 end
 
+local function SpecRolled(min, max)
+    if min == Rules.MS.min and max == Rules.MS.max then return "MS" end
+    if min == Rules.OS.min and max == Rules.OS.max then return "OS" end
+end
+
 function Rules.AcceptRoll(roll, name, value, min, max)
     if roll.entries[name] then return false, "already rolled" end
     if roll.only and not roll.only[name] then return false, "not in the tie-break" end
-    local tier, score
+    local spec = SpecRolled(min, max)
+    local tier, score = spec, value
     if roll.kind == "SR" then
         local count = roll.eligible and roll.eligible[name]
         if not count then return false, "did not reserve this item" end
-        if min ~= Rules.SR.min or max ~= Rules.SR.max then return false, "wrong roll range" end
-        tier = "SR"
+        tier = (spec == "MS" or spec == "OS" and roll.offSpec) and "SR" or nil
         score = value + ((count >= 2) and roll.bonus or 0)
-    else
-        if min == Rules.MS.min and max == Rules.MS.max then
-            tier = "MS"
-        elseif min == Rules.OS.min and max == Rules.OS.max then
-            tier = "OS"
-        else
-            return false, "wrong roll range"
-        end
-        score = value
     end
+    if not tier then return false, "wrong roll range" end
     local why = OtherTier(roll, name, tier)
     if why then return false, why end
-    local entry = { name = name, value = value, tier = tier, score = score }
+    local entry = { name = name, value = value, tier = tier, score = score, offSpec = roll.offSpec }
     roll.entries[name] = entry
     return true, entry
 end

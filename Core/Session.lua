@@ -39,15 +39,20 @@ function Session.Limit(name)
     return s.max + (s.extra[name] or 0)
 end
 
-local function IdList(items)
+local function ReserveText(list)
     local parts = {}
-    for i, id in ipairs(items or {}) do parts[i] = tostring(id) end
+    for i, id in ipairs(list or {}) do parts[i] = id .. (Rules.IsOffSpec(list, id) and "o" or "") end
     return table.concat(parts, ",")
 end
+Session.ReserveText = ReserveText
 
-local function ParseIds(text)
-    local out = {}
-    for id in string.gmatch(text or "", "%d+") do out[#out + 1] = tonumber(id) end
+local function ParseReserves(text)
+    local out = { offSpec = {} }
+    for id, mark in string.gmatch(text or "", "(%d+)(o?)") do
+        id = tonumber(id)
+        out[#out + 1] = id
+        if mark == "o" then out.offSpec[id] = true end
+    end
     return out
 end
 
@@ -69,7 +74,7 @@ end
 
 local function SendReserves(name, prio)
     local s = S()
-    Comm:SendLatest(table.concat({ "A", s.id, name }, "^") .. "^", table.concat({ s.classes[name] or "", IdList(s.reserves[name]), s.extra[name] or "" }, "^"), prio or "NORMAL")
+    Comm:SendLatest(table.concat({ "A", s.id, name }, "^") .. "^", table.concat({ s.classes[name] or "", ReserveText(s.reserves[name]), s.extra[name] or "" }, "^"), prio or "NORMAL")
 end
 
 local function SendTable(prio)
@@ -129,7 +134,7 @@ local function AnnounceStart(s)
         return
     end
     local twice = s.max > 1 and string.format(" Reserving the same item twice gives +%d on that roll.", s.bonus) or ""
-    Group.Announce(string.format("Soft reserves are open: pick %s with Kor'kron Loot (/kl) or whisper me \"!sr [item]\".%s", Rules.ItemCount(s.max), twice), true)
+    Group.Announce(string.format("Soft reserves are open: pick %s with Kor'kron Loot (/kl) or whisper me \"!sr [item]\" (\"!sr os [item]\" for Off Spec).%s", Rules.ItemCount(s.max), twice), true)
 end
 
 local function HowToStart()
@@ -219,7 +224,7 @@ function Session.End()
     KL:After(10, function() KL.Ledger.SendManifest() end)
 end
 
-local FORGOTTEN_AFTER = 12 * 3600
+Session.FORGOTTEN_AFTER = 12 * 3600
 local GUILD_INFO_WAIT = 10
 
 local function Close(s, ifMine)
@@ -232,7 +237,7 @@ end
 
 function Session.CloseForgotten()
     local s = S()
-    if not s or time() - s.started < FORGOTTEN_AFTER then return false end
+    if not s or time() - s.started < Session.FORGOTTEN_AFTER then return false end
     Close(s, "You never ended your run from %s, so it's closed now.")
     KL.Loot.ClearCarried()
     return true
@@ -283,7 +288,7 @@ function Session.Request(items)
         KL:Print(reason)
         return false
     end
-    Comm:Send(table.concat({ "V", s.id, IdList(list) }, "^"), "ALERT")
+    Comm:Send(table.concat({ "V", s.id, ReserveText(list) }, "^"), "ALERT")
     return true
 end
 
@@ -335,6 +340,7 @@ function Session.RecordAward(itemID, winner, how, score, index, at)
         Comm:Send(table.concat({ "W", s.id, index, itemID, winner, how, score or "", award.time }, "^"), "NORMAL")
     end
     KL:Fire("SESSION_UPDATED")
+    return index
 end
 
 function Session.ByItem()
@@ -349,7 +355,7 @@ function Session.ByItem()
                 byItem[id] = { itemID = id, names = {} }
                 order[#order + 1] = byItem[id]
             end
-            table.insert(byItem[id].names, n > 1 and (name .. " (x2)") or name)
+            table.insert(byItem[id].names, name .. (n > 1 and " (x2)" or "") .. (Rules.IsOffSpec(list, id) and " (OS)" or ""))
         end
     end
     for _, e in ipairs(order) do table.sort(e.names) end
@@ -402,13 +408,36 @@ local function ReserveSummary(name)
     local list = s and s.reserves[name]
     if not list or #list == 0 then return "You have no soft reserves." end
     local parts = {}
-    for i, id in ipairs(list) do parts[i] = KL.ItemText(id) end
+    for i, id in ipairs(list) do parts[i] = KL.ItemText(id) .. (Rules.IsOffSpec(list, id) and " (Off Spec)" or "") end
     return "Your soft reserves: " .. table.concat(parts, ", ")
 end
 
 local function ReserveHelp(limit, bonus)
     local twice = limit > 1 and ", the same item twice gives +" .. bonus or ""
-    return string.format("Whisper \"!sr [item link]\" to reserve (up to %d%s), \"!sr\" to see yours, \"!sr clear\" to start over.", limit, twice)
+    return string.format("Whisper \"!sr [item link]\" to reserve (up to %d%s), \"!sr os [item link]\" for Off Spec (Main Spec reserves beat it), \"!sr\" to see yours, \"!sr clear\" to start over.", limit, twice)
+end
+
+local function LinkedItems(command)
+    local ids = {}
+    for id in string.gmatch(command, "|Hitem:(%d+)") do ids[#ids + 1] = tonumber(id) end
+    if #ids == 0 then
+        for id in string.gmatch(command, "%d+") do ids[#ids + 1] = tonumber(id) end
+    end
+    return ids
+end
+
+local function SaysOffSpec(command)
+    local words = string.lower((string.gsub(command, "|H.-|h.-|h", "")))
+    return string.find(words, "%f[%a]os%f[%A]") ~= nil or string.find(words, "%f[%a]off") ~= nil
+end
+
+local function WithAdded(list, ids, offSpec)
+    local items = Rules.CopyReserves(list)
+    for _, id in ipairs(ids) do
+        items[#items + 1] = id
+        items.offSpec[id] = offSpec or nil
+    end
+    return items
 end
 
 function Session.HandleWhisper(text, sender)
@@ -441,18 +470,12 @@ function Session.HandleWhisper(text, sender)
     if lower == "clear" then
         items = {}
     else
-        local added = {}
-        for id in string.gmatch(command, "|Hitem:(%d+)") do added[#added + 1] = tonumber(id) end
-        if #added == 0 then
-            for id in string.gmatch(command, "%d+") do added[#added + 1] = tonumber(id) end
-        end
+        local added = LinkedItems(command)
         if #added == 0 then
             Group.Whisper(sender, "Shift-click the item into your whisper: !sr [item]. Whisper \"!sr help\" for more.")
             return
         end
-        items = {}
-        for _, id in ipairs(s.reserves[name] or {}) do items[#items + 1] = id end
-        for _, id in ipairs(added) do items[#items + 1] = id end
+        items = WithAdded(s.reserves[name], added, SaysOffSpec(command))
         local limit = Session.Limit(name)
         if #items > limit then
             Group.Whisper(sender, string.format("You can only reserve %s.%s", Rules.ItemCount(limit), s.locked and "" or " Whisper \"!sr clear\" to start over."))
@@ -516,7 +539,7 @@ local function CheckNewcomers(s, members)
 end
 
 local function HowToReserve(limit)
-    return string.format("Soft reserves are open, and I don't detect the Kor'kron Loot addon on you. Whisper me !sr and shift-click your %s in: !sr%s",
+    return string.format("Soft reserves are open, and I don't detect the Kor'kron Loot addon on you. Whisper me !sr and shift-click your %s in: !sr%s (for Off Spec: !sr os [item])",
         limit == 1 and "item" or limit .. " items", string.rep(" [item]", limit))
 end
 
@@ -591,7 +614,7 @@ Comm:RegisterHandler("A", function(name, f)
     if not FromLootMaster(name, f[2]) then return end
     local target = KL.NameKey(f[3])
     if not target then return end
-    local list = ParseIds(f[5])
+    local list = ParseReserves(f[5])
     s.reserves[target] = (#list > 0) and list or nil
     if f[4] ~= "" then s.classes[target] = f[4] end
     local had, extra = s.extra[target] or 0, tonumber(f[6])
@@ -660,7 +683,7 @@ Comm:RegisterHandler("V", function(name, f)
     local s = S()
     if not s or not Session.IsLootMaster() or tostring(s.id) ~= f[2] then return end
     if not Group.IsMember(name) then return end
-    local ok, reason = Session.SetReserves(name, ParseIds(f[3]))
+    local ok, reason = Session.SetReserves(name, ParseReserves(f[3]))
     if not ok then
         Notify(name, reason)
         SendReserves(KL.NameKey(name))

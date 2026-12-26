@@ -9,12 +9,7 @@ local SAMPLE_EVERY = 60
 local MAX_STEP = 120
 local SHARE_EVERY = 600
 local SAME_KILL = 120
-local MANIFEST_PARTS_WAIT = 10
-local RESEND_INTERVAL = 60
-local MAX_PARTS = 60
-local PARTS_FOR = 120
-local FUTURE = 3600
-local OLDEST = 3 * 365 * 86400
+local FUTURE, OLDEST = KL.Ledger.FUTURE, KL.Ledger.OLDEST
 local MAX_PEOPLE, MAX_ONLINE, MAX_BOSSES = 80, 300, 50
 local MAX_SECONDS, MAX_KILLS = 86400, 100
 
@@ -23,18 +18,12 @@ local RequestGuildRoster = (C_GuildInfo and C_GuildInfo.GuildRoster) or GuildRos
 Attendance.version = 0
 
 local asked = {}
-local wanted, listed, lastSent = {}, {}, {}
-local summaryCache = {}
-local Collect = Comm.Assembler(PARTS_FOR)
 
 local function Plain(value)
     if KL.Readable(value) then return value end
 end
 
-local function Whole(s, low, high)
-    local n = tonumber(s)
-    return n and n == math.floor(n) and n >= low and n <= high and n or nil
-end
+local Whole = Comm.Whole
 
 local function Clean(s)
     return (string.gsub(tostring(s or ""), "[~%^|:;,]", ""))
@@ -142,8 +131,10 @@ local function Kill(encounterID, encounterName)
     local last = rec.bosses[#rec.bosses]
     if last and last.e == id and now - last.t < SAME_KILL then return end
     rec.bosses[#rec.bosses + 1] = { t = now, e = id, n = Clean(KL.Text(encounterName)) }
-    local here = KL.Text(GetRealZoneText and GetRealZoneText())
-    for _, m in ipairs(Group.Members()) do
+    local members = Group.Members()
+    local me = Group.Find(KL.PlayerName(), members)
+    local here = me and me.zone
+    for _, m in ipairs(members) do
         if m.online and (not here or not m.zone or m.zone == here) then
             local p = Person(rec, m)
             p.k = math.min(p.k + 1, MAX_KILLS)
@@ -203,8 +194,7 @@ local function Decode(text, now)
 end
 
 local function Send(rec)
-    if not (IsInGuild() and KL.db.settings.shareLedger) then return end
-    Comm:SendParts(table.concat({ "GAR", rec.ml, rec.id, rec.v }, "^"), Encode(rec), "BULK", "GUILD")
+    KL.Ledger.SendRun("GAR", rec, Encode)
 end
 
 function Attendance.Share(rec)
@@ -260,98 +250,22 @@ local function Apply(new)
     Changed()
 end
 
-Comm:RegisterHandler("GAR", function(name, f)
-    if not KL.db.settings.shareLedger then return end
-    local now = time()
-    local ml, id, v = KL.NameKey(f[2]), Whole(f[3], now - OLDEST, now + FUTURE), Whole(f[4], 1, now + FUTURE)
-    local i, n, chunk = Whole(f[5], 1, MAX_PARTS), Whole(f[6], 1, MAX_PARTS), f[7]
-    if not (ml and id and v and i and n and chunk) or i > n or f[8] then return end
-    local text = Collect(table.concat({ name, ml, id, v }, "^"), i, n, chunk)
-    if not text then return end
-    local rec = Decode(text, now)
-    if not rec then
-        KL:Debug("Attendance: dropped a run from %s that doesn't make sense.", name)
-        return
-    end
-    rec.ml, rec.id, rec.v = ml, id, v
-    Apply(rec)
-end)
+KL.Ledger.ReceiveRuns("GAR", Decode, Apply)
 
-local function Summary()
-    local records = Records()
-    local c = summaryCache
-    if c.records == records and c.version == Attendance.version then return c.summary end
-    local keys = {}
-    for key, rec in pairs(records) do
-        if rec.v > 0 then
-            local month = KL.Ledger.Month(rec.id)
-            keys[month] = keys[month] or {}
-            table.insert(keys[month], key .. ":" .. rec.v .. ":" .. rec.cs)
+KL.Ledger.ShareByMonth({
+    list = "GAM", ask = "GAF",
+    Version = function() return Attendance.version end,
+    EachKey = function(add)
+        for key, rec in pairs(Records()) do
+            if rec.v > 0 then add(rec.id, key .. ":" .. rec.v .. ":" .. rec.cs) end
         end
-    end
-    local summary = {}
-    for month, list in pairs(keys) do
-        table.sort(list)
-        summary[month] = { count = #list, hash = KL.Ledger.Hash(table.concat(list, ",")) }
-    end
-    c.records, c.version, c.summary = records, Attendance.version, summary
-    return summary
-end
-
-function Attendance.ManifestEntries()
-    local entries = {}
-    for month, info in pairs(Summary()) do entries[#entries + 1] = month .. ":" .. info.count .. ":" .. info.hash end
-    table.sort(entries)
-    if #entries == 0 then entries[1] = "-" end
-    return entries
-end
-
-Comm:RegisterHandler("GAM", function(name, f)
-    if not KL.db.settings.shareLedger then return end
-    local mine = Summary()
-    local differs = false
-    local theirs = listed[name] or {}
-    listed[name] = theirs
-    for entry in string.gmatch(f[2] or "", "[^,]+") do
-        local month, count, hash = string.match(entry, "^([%d%-]+):(%d+):(%x+)$")
-        if month then
-            theirs[month] = true
-            local m = mine[month]
-            if not m or m.hash ~= hash then
-                differs = true
-                if tonumber(count) > 0 and not wanted[month] then wanted[month] = name end
-            end
+    end,
+    SendMonth = function(month)
+        for _, rec in pairs(Records()) do
+            if rec.v > 0 and KL.Ledger.Month(rec.id) == month then Send(rec) end
         end
-    end
-    if next(wanted) then
-        KL:Debounce("attendanceFetch", 2 + math.random() * 3, function()
-            for month, from in pairs(wanted) do
-                Comm:Send("GAF^" .. from .. "^" .. month, "NORMAL", "GUILD")
-            end
-            wipe(wanted)
-        end)
-    end
-    if differs then KL.Ledger.SendManifest() end
-    KL:Debounce("attendanceListed" .. name, MANIFEST_PARTS_WAIT, function()
-        listed[name] = nil
-        for month, info in pairs(Summary()) do
-            if info.count > 0 and not theirs[month] then
-                KL.Ledger.SendManifest()
-                return
-            end
-        end
-    end)
-end)
-
-Comm:RegisterHandler("GAF", function(name, f)
-    local month = f[3]
-    if not KL.db.settings.shareLedger or not KL.IsMe(f[2]) or not month then return end
-    if lastSent[month] and GetTime() - lastSent[month] < RESEND_INTERVAL then return end
-    lastSent[month] = GetTime()
-    for _, rec in pairs(Records()) do
-        if rec.v > 0 and KL.Ledger.Month(rec.id) == month then Send(rec) end
-    end
-end)
+    end,
+})
 
 local function Tick()
     KL:After(SAMPLE_EVERY, Tick)

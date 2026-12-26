@@ -18,6 +18,7 @@ local function AddReserves(tooltip, itemID)
     for _, r in ipairs(reservers) do
         local text = KL.ColorName(r.name, session.classes[r.name])
         if r.count > 1 then text = text .. " |cffffd100(x2)|r" end
+        if r.offSpec then text = text .. " |cffaaaaaa(off spec)|r" end
         if KL.IsMe(r.name) then text = text .. " |cff40ff40(you)|r" end
         names[#names + 1] = text
     end

@@ -7,12 +7,12 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 ### With the addon
 
 1. **Get it:** in [WowUp](https://wowup.io), choose **Install from URL**, paste `https://github.com/grimscar/KorkronLoot`, click **Import**, then **Install**.
-2. **Reserve:** when the run starts, or when you join late, a window pops up. Pick your 2 items, then click **Save**. Missed it? Type `/kl sr`.
+2. **Reserve:** when the run starts, or when you join late, a window pops up. Pick your 2 items, then click **Save**. Is one for your off spec? Click the button next to it, so it says **Off Spec**. Missed the window? Type `/kl sr`.
 3. **Roll:** when you can roll on an item, a window pops up. Click **Main Spec** or **Off Spec** (or **Roll** if you reserved it). Greens are left to the game.
 
 ### Without the addon
 
-1. **Reserve:** when the loot master posts "Soft reserves are open" in raid chat, whisper them `!sr` and shift-click the item in: `!sr [Item]`. Do it again for your second, or put both in one whisper. Joined late? The loot master's addon whispers you how.
+1. **Reserve:** when the loot master posts "Soft reserves are open" in raid chat, whisper them `!sr` and shift-click the item in: `!sr [Item]`. Do it again for your second, or put both in one whisper. For your off spec, write `!sr os [Item]`. Joined late? The loot master's addon whispers you how.
 2. **Check:** whisper the loot master `!sr` to see your reserves, or `!sr clear` to start over.
 3. **Roll:** when raid chat calls a roll, do what it says: `/roll` for Main Spec, `/roll 99` for Off Spec.
 
@@ -23,7 +23,7 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 1. Once the group is formed, its **Master Looter** clicks **Start** and is the run's loot master. Every raider picks **2 soft reserves** (the loot master can set another number, 1 to 5). The loot master can give someone **extra reserves** (up to 2 more), even in the middle of a run.
 2. When an item drops:
    - **One person reserved it:** it's theirs, no roll.
-   - **Several people reserved it:** only they roll. Putting two of your reserves on the same item gives **+10** on that roll (an item can be reserved twice at most).
+   - **Several people reserved it:** a **Main Spec** reserve beats an **Off Spec** one, without a roll. If more than one of them reserved it for Main Spec, only those roll. Off Spec reserves are next: for another copy, or when nobody reserved it for Main Spec. Putting two of your reserves on the same item gives **+10** on that roll (an item can be reserved twice at most).
    - **Nobody reserved it:** free roll. **Main Spec** (`/roll`) beats **Off Spec** (`/roll 99`).
    - **Nobody rolls:** it goes to the disenchanter.
 3. Ties re-roll between the tied players. Once you win a reserved item, that reserve is used up.
@@ -36,9 +36,10 @@ Soft reserve loot for the Kor'kron guild on WoW: Forever, for raids and 5-man du
 
 - When soft reserves open, a picker pops up. It also does when you join late, and when the loot master unlocks reserves and you haven't picked yet. You can also use `/kl sr` or right-click the minimap button.
 - The picker lists this run's loot boss by boss (when the loot master has a loot table set), so you can just click what you want. You can also search by name, or **shift-click** an item into the search box from your bags, chat or AtlasLoot. Dragging an item onto a slot works too.
-- When you can roll on something, a roll window appears with the right buttons. Typing `/roll` works just as well.
-- Item tooltips show who reserved what.
-- **No addon?** Whisper the loot master `!sr [item link]`. Whisper `!sr` to see your reserves, or `!sr clear` to start over. No answer? The game hides whispers from addons during a boss fight, so whisper again once the loot master's fight is over.
+- When you can roll on something, a roll window appears with the right buttons. Typing `/roll` works just as well (`/roll 99` for Off Spec, on an item nobody reserved).
+- Every reserve is for your Main Spec, unless you click the button next to it in the picker, so it says **Off Spec**. An item reserved twice is for one or the other, not both.
+- Item tooltips show who reserved what, and for which spec.
+- **No addon?** Whisper the loot master `!sr [item link]`, or `!sr os [item link]` for your off spec. Whisper `!sr` to see your reserves, or `!sr clear` to start over. No answer? The game hides whispers from addons during a boss fight, so whisper again once the loot master's fight is over.
 - **Given an extra reserve?** The loot master's addon whispers you, and your picker opens with another slot. Even while reserves are locked you can fill your empty slots (in the picker or with `!sr [item]`), but the ones you already picked stay as they are.
 
 ## For the loot master
@@ -75,10 +76,17 @@ AtlasLoot only partly knows the loot of Forever's new dungeons and raids. Kor'kr
 
 ## Guild Loot
 
-Every item handed out goes into the guild loot ledger, which is kept permanently and shared with guildmates who run the addon. The **Guild Loot** tab shows who got what:
+Every item handed out goes into the guild loot ledger, which is kept permanently and shared with guildmates who run the addon. The **Guild Loot** tab has two views. Both can show the last 30 days, the last 90 days or all time, everything or just one rarity (only the epics, say), and search by player or item. The counts and the luck follow the period and the rarity.
+
+**Items** shows who got what:
 - items per player, split into soft reserve, main spec, off spec and disenchant;
-- click a player to list their items;
-- filter by the last 30 days, the last 90 days or all time, and search by player or item.
+- click a player to list their items.
+
+**Rolls** shows who rolled on what, and how lucky they were:
+- everyone's rolls by kind: **SR Need** and **SR OS** (on an item they had reserved for Main Spec, or for Off Spec), **MS** and **OS** (on an item nobody had reserved) and **Pass** (they could have rolled and didn't), then how often they rolled and won;
+- click a raider, or **Everyone**, for the details: how often each kind won, and every item they rolled on, who got it and with what roll. Hover an item's row to see everyone's roll on it.
+- **Roll luck** compares the rolls you won against other people with a fair share: with three people rolling, a third of a win each. **Drop luck** compares how often something you need drops with the average raider. Poor is red, good is green. It takes 5 rolls against others, or 10 drops, before it says.
+- An item that was theirs by reserve without a roll is counted apart. Greens and cancelled rolls aren't counted.
 
 The ledger syncs at login and when a run ends; **Sync** does it on demand.
 
@@ -97,7 +105,10 @@ Your own list and your spec are shared automatically. Open your bank once so it'
 
 While a run is going in a raid group (soft reserves or master loot), the loot master's Kor'kron Loot records the raid's attendance: everyone in the raid, with the addon or without, how long they were there and which boss kills they were there for, plus the guild members who were online but not in the raid. It's shared with the guild like the loot ledger.
 - **Does this run count?** At **Start** in a raid group (or when the group turns into a raid), the loot master is asked whether the run counts for raid attendance. Pick **Doesn't count** for extra runs, so they never count against anyone. Raiders see the answer on their window's top line.
-- The **Attendance** tab lists every run: who was in the raid, for how long and for how many bosses, and who was online but not in it. The run's loot master, and the Guild Master for any run, can switch it between **Counts** and **Doesn't count** at any time.
+- The **Attendance** tab opens on **Overall**: how many **Mount Hyjal**, **Onyxia's Lair** and **Barrow Deeps** raids each guild raider was part of, with a mark for every night they were there, and how many of the guild came each night. Hover a night or a raider for more.
+  - **All raids** shows everything, **Counts** only the raids that count for attendance, and **Doesn't count** only the extra ones, with those nobody has decided on yet.
+  - Someone was part of a raid if they were there for 10 minutes or a boss kill. A raid recorded by two people counts once. Raids with fewer than five guild members are left out, and so are runs left open for more than 12 hours.
+- **Raid by raid** lists every run: who was in the raid, for how long and for how many bosses, and who was online but not in it. The run's loot master, and the Guild Master for any run, can switch it between **Counts** and **Doesn't count** at any time.
 - With Kor'kron Roster installed, each player's raids show on their player card and on their **Raider Card**.
 
 ## If something doesn't work

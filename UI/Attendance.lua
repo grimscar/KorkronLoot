@@ -7,9 +7,11 @@ UI.Attendance = View
 
 local ROW = 22
 local DETAIL_X = 292
+local BAR_X, BAR_W = 184, 200
+local VIEWS = { { label = "Overall", value = "overall", width = 70 }, { label = "Raid by raid", value = "runs", width = 100 } }
 
-local state = { selected = nil }
-local runList, peopleList
+local state = { view = "overall", selected = nil }
+local runsView, runList, peopleList
 
 local function Refresh()
     UI.Main:Refresh()
@@ -74,24 +76,30 @@ local function CreatePersonRow(list)
     local row = CreateFrame("Frame", nil, list)
     row.name = UI.Text(row)
     row.name:SetPoint("LEFT", 6, 0)
-    row.name:SetWidth(230)
+    row.bar = row:CreateTexture(nil, "ARTWORK")
+    row.bar:SetPoint("LEFT", BAR_X, 0)
+    row.bar:SetHeight(8)
     row.time = UI.Text(row)
-    row.time:SetPoint("LEFT", 240, 0)
-    row.time:SetWidth(70)
     row.note = UI.Text(row)
-    row.note:SetPoint("LEFT", 316, 0)
+    row.note:SetPoint("LEFT", BAR_X + BAR_W + 74, 0)
     row.note:SetPoint("RIGHT", -4, 0)
     return row
 end
 
 local function UpdatePersonRow(row, r)
+    row.name:SetWidth(r.heading and BAR_X + BAR_W or BAR_X - 10)
+    row.bar:SetShown(r.heading == nil)
     if r.heading then
         row.name:SetText("|cffffd100" .. r.heading .. "|r")
         row.time:SetText("")
         row.note:SetText("")
         return
     end
+    local width, color = math.max(1, BAR_W * r.share), r.bosses and Style.COLOR.gold or Style.COLOR.muted
+    row.bar:SetWidth(width)
+    row.bar:SetColorTexture(color[1], color[2], color[3], 1)
     row.name:SetText(KL.ColorName(r.name, r.class) .. (r.guest and " |cff9d9d9d(guest)|r" or ""))
+    row.time:SetPoint("LEFT", BAR_X + width + 6, 0)
     row.time:SetText(View.Duration(r.secs))
     row.note:SetText(r.bosses and r.bosses > 0 and string.format("|cffaaaaaa%d of %d bosses|r", r.kills, r.bosses) or "")
 end
@@ -112,12 +120,14 @@ local function PeopleRows(rec)
     for name, secs in pairs(rec.online) do online[#online + 1] = { name = name, secs = secs } end
     table.sort(inRaid, BySecs)
     table.sort(online, BySecs)
+    local longest = math.max(1, inRaid[1] and inRaid[1].secs or 0, online[1] and online[1].secs or 0)
     local rows = { { heading = string.format("In the raid (%d)", #inRaid) } }
     for _, r in ipairs(inRaid) do rows[#rows + 1] = r end
     if #online > 0 then
         rows[#rows + 1] = { heading = string.format("Online in the guild, not in the raid (%d)", #online) }
         for _, r in ipairs(online) do rows[#rows + 1] = r end
     end
+    for _, r in ipairs(rows) do r.share = (r.secs or 0) / longest end
     return rows
 end
 
@@ -134,7 +144,7 @@ local function BossLine(rec)
     return "Bosses killed: " .. table.concat(names, ", ")
 end
 
-function View.Build(panel)
+local function BuildRuns(panel)
     runList = UI.CreateList(panel, "KorkronLootAttendanceRuns", ROW, CreateRunRow, UpdateRunRow)
     runList:SetPoint("TOPLEFT", 0, 0)
     runList:SetPoint("BOTTOMLEFT", 0, 18)
@@ -165,6 +175,16 @@ function View.Build(panel)
     peopleList = UI.CreateList(panel, "KorkronLootAttendancePeople", ROW, CreatePersonRow, UpdatePersonRow)
     peopleList:SetPoint("TOPLEFT", DETAIL_X, -72)
     peopleList:SetPoint("BOTTOMRIGHT", 0, 18)
+end
+
+function View.Build(panel)
+    panel.views = UI.CreateSwitch(panel, VIEWS, state, "view")
+    panel.views:SetPoint("TOPLEFT")
+    UI.AttendanceCharts.Build(panel)
+    runsView = CreateFrame("Frame", nil, panel)
+    runsView:SetPoint("TOPLEFT", 0, -30)
+    runsView:SetPoint("BOTTOMRIGHT")
+    BuildRuns(runsView)
 
     panel.empty = UI.Text(panel, "KorkronLootFontDisable", true)
     panel.empty:SetPoint("CENTER")
@@ -176,19 +196,13 @@ function View.Build(panel)
     panel.caption:SetPoint("BOTTOMLEFT", 4, 2)
 end
 
-function View.Refresh(panel)
-    local runs = Attendance.Runs()
+local function RefreshRuns(panel, runs)
     local rec = Selected(runs)
-    state.selected = rec and Attendance.Key(rec) or nil
+    state.selected = Attendance.Key(rec)
     runList:SetItems(runs)
-    panel.empty:SetShown(rec == nil)
-    for _, part in ipairs({ panel.title, panel.info, panel.counts, panel.bosses, peopleList }) do part:SetShown(rec ~= nil) end
     local canChange = Attendance.CanChange(rec)
     panel.counted:SetShown(canChange)
     panel.extra:SetShown(canChange)
-    panel.caption:SetText(string.format("%d runs recorded%s", #runs,
-        KL.db.settings.shareLedger and ", shared with the guild" or " (sharing is off in Settings)"))
-    if not rec then return end
     Style.SetButtonKind(panel.counted, rec.counts == true)
     Style.SetButtonKind(panel.extra, rec.counts == false)
     panel.title:SetText(rec.zone or "Raid")
@@ -196,6 +210,18 @@ function View.Refresh(panel)
     panel.counts:SetText(CountsLine(rec))
     panel.bosses:SetText(BossLine(rec))
     peopleList:SetItems(PeopleRows(rec))
+    return string.format("%d runs recorded%s", #runs, KL.db.settings.shareLedger and ", shared with the guild" or " (sharing is off in Settings)")
+end
+
+function View.Refresh(panel)
+    local runs = Attendance.Runs()
+    local any, overall = #runs > 0, state.view == "overall"
+    panel.views:Refresh()
+    panel.empty:SetShown(not any)
+    UI.AttendanceCharts.SetShown(any and overall)
+    runsView:SetShown(any and not overall)
+    panel.caption:SetShown(any)
+    if any then panel.caption:SetText(overall and UI.AttendanceCharts.Refresh(runs) or RefreshRuns(runsView, runs)) end
 end
 
 StaticPopupDialogs["KORKRON_LOOT_ATTENDANCE"] = {

@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.11.0
+
+- **New: who rolled on what, who won, and how lucky they were.** The **Guild Loot** tab has two views now: **Items**, as before, and **Rolls**.
+  - **Everyone's rolls by kind:** **SR Need** and **SR OS** (on an item they had reserved for Main Spec, or for Off Spec), **MS** and **OS** (on an item nobody had reserved) and **Pass**, then how often each raider rolled and won.
+  - **Click a raider** to see it in words ("Rolled 10 times and won 3 times"), with every item they rolled on, who got it and with what roll. It opens on you. **Everyone** adds the whole guild up.
+  - **Roll luck** is how many rolls against other people you won, next to a fair share. **Drop luck** is how often something you need drops, next to the average raider. Poor is red, good is green; after only a few rolls or drops it doesn't say yet.
+  - **Hover an item's row** to see everyone's roll on it.
+  - The loot master's addon records the rolls and shares them with everyone in the guild who has this version. It starts late in the raid of December 22: before that, only the winning roll was kept.
+- **New: only the epics, or any other rarity.** The new button next to the period on the **Guild Loot** tab shows all rarities, or just **Legendary**, **Epic**, **Rare** or **Uncommon** items. Both views follow it, with their counts and luck, so a pile of blues doesn't look like a lot of loot any more.
+- **New: reserve for Main Spec or for Off Spec.** Every reserve is for your Main Spec, unless you click the button next to it in the reserve window or whisper `!sr os [item]`.
+  - **Main Spec beats Off Spec, without a roll.** A tank who reserved a shield gets it, even if a DPS warrior reserved it for their off spec. If several people reserved it for Main Spec, only they roll.
+  - **Off Spec reserves are next:** for another copy, when nobody reserved it for Main Spec, or when none of those people roll. They still come before everyone who didn't reserve it.
+  - The **Reserves** tab, item tooltips and the list posted in chat show which reserves are for Off Spec. Raiders on an older version can only reserve for Main Spec.
+- **New: raid attendance in charts.** The **Attendance** tab opens on **Overall** now:
+  - **Who comes to what:** a bar for every raider, with how many **Mount Hyjal**, **Onyxia's Lair** and **Barrow Deeps** raids they were part of, and a mark for each night they were there.
+  - **Every raid night** is a column, with how many of the guild came. Hover it for the bosses killed.
+  - **Counts** shows only the raids that count for attendance, **Doesn't count** only the extra ones, and **All raids** both together.
+  - Someone was part of a raid if they were there for 10 minutes or a boss kill. Raids with fewer than five guild members and runs left open for more than 12 hours are left out.
+  - Every run is still there under **Raid by raid**, with a bar for how long everyone stayed.
+- **Fixed: a loot window that opened twice forgot its rolls.** When the game opened a corpse's loot window again while it was still open, the item being rolled for lost its roll, and raid chat could name somebody else as the winner after it was handed out.
+- **Fixed: boss kills missing on the Attendance tab.** In some parts of Mount Hyjal a kill counted for nobody, so raiders showed fewer bosses than they were there for. Runs recorded before this version keep their old numbers.
+- **Fixed:** items on the **Guild Loot** tab could stay a number, like "[item 20725]", until you scrolled.
+
 ## 1.10.1
 
 - **Fixed: buttons without a name.** After starting the game, the **Reserves** tab and the **Start** button could be blank when you opened the window.

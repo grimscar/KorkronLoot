@@ -81,8 +81,10 @@ local function Fill(frame, ask)
     if isSR then
         local s = KL.DB:Session()
         local count = s and KL.Rules.ReserveCount(s, KL.PlayerName(), ask.itemID) or 0
+        local spec = count > 0 and KL.Rules.IsOffSpec(s.reserves[KL.PlayerName()], ask.itemID) and " for Off Spec" or ""
         frame.title:SetText("Soft Reserve Roll")
-        frame.kind:SetText(count >= 2 and ("You reserved this twice: |cffffd100+" .. s.bonus .. "|r on your roll.") or "You soft reserved this item.")
+        frame.kind:SetText(count >= 2 and string.format("You reserved this twice%s: |cffffd100+%d|r on your roll.", spec, s.bonus)
+            or string.format("You soft reserved this item%s.", spec))
     else
         local title = green and ("Need or Greed" .. (ask.tag and (" #" .. ask.tag) or "")) or "Main Spec / Off Spec"
         frame.title:SetText(tieBreak and ("Tie-break: " .. title) or title)

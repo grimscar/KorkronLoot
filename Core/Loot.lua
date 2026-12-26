@@ -42,6 +42,13 @@ local function TakeCarried(link)
     end
 end
 
+local function CarryDrops()
+    for _, drop in ipairs(Loot.drops) do
+        if drop.status then carried[#carried + 1] = drop end
+    end
+    Loot.drops = {}
+end
+
 local function Claimed(itemID, except)
     local names = {}
     for _, list in ipairs({ Loot.drops, carried }) do
@@ -58,7 +65,7 @@ local function Decide(drop, decision)
     if decision.kind == "AUTO" then
         drop.status = "DECIDED"
         drop.result = { winner = decision.winner, how = "AUTO" }
-        Group.Announce(string.format("%s is soft reserved by %s only, so it's theirs.", drop.link, decision.winner))
+        Group.Announce(string.format("%s is soft reserved%s by %s only, so it's theirs.", drop.link, decision.spec and " for " .. decision.spec or "", decision.winner))
     end
 end
 
@@ -77,6 +84,7 @@ function Loot.Scan()
     local handling = masterLoot
         and ((ml ~= nil and KL.IsMe(ml)) or (ml == nil and Session.IsLootMaster()))
     local count, hidden = Number(GetNumLootItems and GetNumLootItems()) or 0, 0
+    CarryDrops()
     Loot.drops = drops
 
     for slot = 1, count do
@@ -118,10 +126,11 @@ function Loot.Scan()
     KL:Fire("LOOT_UPDATED")
 end
 
-function Loot.Recheck(drop)
+function Loot.Recheck(drop, passed)
     if drop.decision.kind ~= "SR" then return end
     local s = KL.DB:Session()
     local taken = Claimed(drop.itemID, drop)
+    for name in pairs(passed or {}) do taken[name] = true end
     for name, items in pairs(s and s.fulfilled or {}) do
         if items[drop.itemID] then taken[name] = true end
     end
@@ -216,7 +225,8 @@ KL:RegisterEvent("LOOT_SLOT_CLEARED", function(slot)
             table.remove(Loot.drops, i)
             local g = drop.giving
             if g then
-                Session.RecordAward(drop.itemID, g.name, g.how, g.score)
+                local n = Session.RecordAward(drop.itemID, g.name, g.how, g.score)
+                if n then KL.RollLog.Record(n, drop) end
                 Group.Announce(string.format("%s goes to %s (%s).", drop.link, g.name, HOW_TEXT[g.how] or g.how))
             end
             if KL.Rolls.ForDrop(drop) then KL.Rolls.Cancel(drop, true) end
@@ -233,15 +243,12 @@ end)
 
 KL:RegisterEvent("LOOT_CLOSED", function()
     Loot.open = false
-    for _, drop in ipairs(Loot.drops) do
-        if drop.status then
-            drop.slot = nil
-            drop.giving = nil
-            drop.autoTried = nil
-            carried[#carried + 1] = drop
-        end
+    CarryDrops()
+    for _, drop in ipairs(carried) do
+        drop.slot = nil
+        drop.giving = nil
+        drop.autoTried = nil
     end
-    Loot.drops = {}
     KL:Fire("LOOT_UPDATED")
 end)
 

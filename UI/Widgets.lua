@@ -133,6 +133,45 @@ function UI.Button(parent, text, width, onClick, tooltip)
     return btn
 end
 
+function UI.CreateSwitch(parent, options, state, key)
+    local switch, width = CreateFrame("Frame", nil, parent), -4
+    switch.buttons = {}
+    for i, option in ipairs(options) do
+        local btn = UI.Button(switch, option.label, option.width, function()
+            state[key] = option.value
+            UI.Main:Refresh()
+        end, option.tooltip)
+        btn:SetPoint("LEFT", width + 4, 0)
+        width = width + 4 + option.width
+        switch.buttons[i] = btn
+    end
+    switch:SetSize(width, 22)
+    function switch:Refresh()
+        for i, option in ipairs(options) do Style.SetButtonKind(self.buttons[i], state[key] == option.value) end
+    end
+    return switch
+end
+
+local PERIODS = {
+    { label = "Last 30 days", days = 30 },
+    { label = "Last 90 days", days = 90 },
+    { label = "All time" },
+}
+
+function UI.PeriodButton(parent, first)
+    local period = first
+    local btn = UI.Button(parent, PERIODS[period].label, 110, function(self)
+        period = period % #PERIODS + 1
+        self:SetText(PERIODS[period].label)
+        UI.Main:Refresh()
+    end)
+    function btn:Since()
+        local days = PERIODS[period].days
+        return days and time() - days * 86400 or nil
+    end
+    return btn
+end
+
 function UI.Text(parent, font, wrap)
     local fs = parent:CreateFontString(nil, "OVERLAY", font or "KorkronLootFontHighlightSmall")
     fs:SetJustifyH("LEFT")
@@ -194,12 +233,12 @@ function UI.ItemCell(parent, height, onClick)
             KL.Safe(onClick, self, button)
         end
     end)
-    function cell:SetItem(itemID, suffix)
+    function cell:SetItem(itemID, suffix, prefix)
         self.itemID = itemID
         if itemID then
             self.icon:SetTexture(KL.ItemIcon(itemID))
             self.icon:Show()
-            self.text:SetText(KL.ItemText(itemID) .. (suffix or ""))
+            self.text:SetText((prefix or "") .. KL.ItemText(itemID) .. (suffix or ""))
         else
             self.icon:Hide()
             self.text:SetText(suffix or "")

@@ -53,10 +53,7 @@ local function Number(v)
     return type(v) == "number" and KL.Readable(v) and v or nil
 end
 
-local function Whole(s, low, high)
-    local n = tonumber(s)
-    return n and n == math.floor(n) and n >= low and n <= high and n or nil
-end
+local Whole = Comm.Whole
 
 function Consumables.GroupOf(classID, subID)
     if classID == CONSUMABLE then return CONSUMABLE_GROUPS[subID] or "other" end
